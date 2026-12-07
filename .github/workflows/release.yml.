@@ -1,0 +1,73 @@
+# Checks the Lua code on every push, then publishes a GitHub release with an
+# installable -forever.zip whenever the version in ThickAsThieves.toc changes.
+# The zip holds every addon folder in the suite (ThickAsThieves, and modules
+# like ThickAsThieves_Pickpocket) at its top level, as WowUp expects.
+name: Release
+ 
+on:
+  push:
+    branches: [main]
+    paths: ["ThickAsThieves*/**", ".luacheckrc"]
+  pull_request:
+  workflow_dispatch:
+ 
+permissions:
+  contents: write
+ 
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+ 
+      - uses: leafo/gh-actions-lua@v10
+        with:
+          luaVersion: "5.1"
+ 
+      - uses: leafo/gh-actions-luarocks@v4
+ 
+      - name: Install luacheck
+        run: luarocks install luacheck
+ 
+      - name: Check Lua code
+        run: luacheck ThickAsThieves*
+ 
+  release:
+    needs: lint
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+ 
+      - name: Read version from .toc
+        id: ver
+        run: |
+          v=$(grep -m1 '^## Version:' ThickAsThieves/ThickAsThieves.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+ 
+      - name: Skip test builds and versions already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ steps.ver.outputs.tag }}"
+          if [[ "$tag" == *-test* ]] || gh release view "$tag" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+ 
+      # WowUp picks the zip whose name ends in "-forever" for the Forever client.
+      - name: Build zip and publish release
+        if: steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="ThickAsThieves-${{ steps.ver.outputs.tag }}-forever.zip"
+          zip -r "$asset" ThickAsThieves*/
+          notes=$(git log -1 --pretty=%B | grep -v -e '^Co-Authored-By:' -e '^Claude-Session:')
+          gh release create "${{ steps.ver.outputs.tag }}" \
+            "$asset" \
+            --title "${{ steps.ver.outputs.tag }}" \
+            --notes "$notes"
+ 
