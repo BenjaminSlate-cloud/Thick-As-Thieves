@@ -71,3 +71,38 @@ jobs:
             --title "${{ steps.ver.outputs.tag }}" \
             --notes "$notes"
  
+ 
+      # Uploads the same zip to CurseForge. Runs only when the repository has a
+      # CF_PROJECT_ID variable and a CF_API_KEY secret (Settings > Secrets and
+      # variables > Actions). CF_GAME_VERSION (a variable) is the game version
+      # name exactly as CurseForge lists it for WoW Forever; if it's missing or
+      # doesn't match, this step lists the Forever versions CurseForge knows and
+      # stops, so you can copy the right name.
+      - name: Upload to CurseForge
+        if: steps.check.outputs.skip == 'false' && vars.CF_PROJECT_ID != ''
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
+          CF_GAME_VERSION: ${{ vars.CF_GAME_VERSION }}
+        run: |
+          api="https://wow.curseforge.com/api"
+          tag="${{ steps.ver.outputs.tag }}"
+          asset="ThickAsThieves-${tag}-forever.zip"
+          types=$(curl -sf -H "X-Api-Token: $CF_API_KEY" "$api/game/version-types")
+          versions=$(curl -sf -H "X-Api-Token: $CF_API_KEY" "$api/game/versions")
+          id=$(jq -r --arg n "$CF_GAME_VERSION" '[.[] | select(.name == $n)][0].id // empty' <<<"$versions")
+          if [ -z "$CF_GAME_VERSION" ] || [ -z "$id" ]; then
+            echo "Set the CF_GAME_VERSION variable to one of these WoW Forever game versions:"
+            forever=$(jq '[.[] | select((.name + " " + .slug) | test("forever"; "i")) | .id]' <<<"$types")
+            jq -r --argjson t "$forever" '.[] | select(.gameVersionTypeID as $g | $t | index($g)) | "  " + .name' <<<"$versions"
+            exit 1
+          fi
+          notes=$(git log -1 --pretty=%B | grep -v -e '^Co-Authored-By:' -e '^Claude-Session:')
+          meta=$(jq -n --arg cl "$notes" --arg name "$tag" --argjson v "[$id]" \
+            '{changelog: $cl, changelogType: "text", displayName: $name, gameVersions: $v, releaseType: "release"}')
+          curl -sf -H "X-Api-Token: $CF_API_KEY" \
+            --form-string "metadata=$meta" -F "file=@$asset" \
+            "$api/projects/$CF_PROJECT_ID/upload-file"
+          echo
+          echo "Uploaded $asset to CurseForge project $CF_PROJECT_ID."
+ 
