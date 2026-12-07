@@ -5,7 +5,7 @@
 
 local ADDON = ...
 local TAT = {}
-_G.ThickAsThieves = TAT
+ThickAsThieves = TAT
 
 local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
 TAT.name    = "Thick as Thieves"
