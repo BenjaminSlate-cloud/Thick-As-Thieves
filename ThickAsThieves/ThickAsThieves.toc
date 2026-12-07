@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: |cfffff569Thick as Thieves|r
+## Notes: A rogue's toolkit for WoW Forever. Core of the suite: shared window, settings and minimap button.
+## Author: BenjaminSlate
+## Version: 1.0
+## IconTexture: Interface\Icons\ClassIcon_Rogue
+## Category: Thick as Thieves
+## SavedVariables: ThickAsThievesDB
+## AddonCompartmentFunc: ThickAsThieves_OnAddonCompartmentClick
+## X-Website: https://github.com/BenjaminSlate-cloud/Thick-as-Thieves
+
+Core.lua
+UI.lua

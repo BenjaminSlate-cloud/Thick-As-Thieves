@@ -1,0 +1,10 @@
+Thick as Thieves - prompts used to build this suite with Claude
+=================================================================
+The suite grew out of two standalone addons, Pickpocket Tracker and Poison
+Manager. Their earlier prompts are in their own repositories.
+
+1. Is there anything, visually, that can be done to make this a more attractive addon. Would it be smart to combine it with the poison addon and make a comprehensive "Rogue's Gallery" addon suite
+
+2. Yes lets start with step 1, new repository named "Thick as Thieves"
+
+3. Commit
