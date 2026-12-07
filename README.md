@@ -88,8 +88,8 @@ has its own settings on the **Consumables** tab of the stats window (`/tat consu
   hand, off hand or both, and how many minutes before it runs out to warn you.
 - **Food:** remind you when you don't have the Well Fed buff, or it's running out.
 
-Reminders show in a small panel (click it to open the tab, drag to move, drag its corner to
-resize), only in dungeons and raids unless you turn that off. `/tat consumables check`
+Reminders show in a small panel, one line per consumable, such as "Poison   MH missing · OH 4 min"
+(click it to open the tab, drag to move, drag its corner to resize), only in dungeons and raids unless you turn that off. `/tat consumables check`
 lists them in chat.
 
 ## Lockpicking module

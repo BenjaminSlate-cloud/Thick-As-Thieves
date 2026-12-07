@@ -8,23 +8,25 @@ local TAT    = ThickAsThieves
 local UI     = TAT.UI
 local MODULE = "Consumables"
 local issecret = TAT.issecret
+local isRogue = select(2, UnitClass("player")) == "ROGUE"      -- poisons are for rogues
 local DB                                          -- ThickAsThieves_ConsumablesDB (per character)
 
 local SLOTS      = { "mh", "oh" }
 local SLOT_ID    = { mh = 16, oh = 17 }
 local SLOT_LABEL = { mh = "Main hand", oh = "Off hand" }
+local SLOT_SHORT = { mh = "MH", oh = "OH" }
 
 -- The kinds of consumable, in display order. Weapon kinds are read from the
 -- weapon's tooltip (the green "<name> (<time>)" line a temporary enchant adds),
 -- matched by these words; food is the Well Fed buff.
 local KINDS = {
-    { key = "poison", title = "Poisons",                     noun = "poison",
+    { key = "poison", title = "Poisons",                     noun = "poison", short = "Poison",
       icon = "Interface\\Icons\\Ability_Poisons",            words = { "poison" } },
-    { key = "stone",  title = "Sharpening stones and weightstones", noun = "stone",
+    { key = "stone",  title = "Sharpening stones and weightstones", noun = "stone", short = "Stone",
       icon = "Interface\\Icons\\INV_Stone_SharpeningStone_01", words = { "sharpen", "weighted", "weightstone" } },
-    { key = "oil",    title = "Weapon oils",                 noun = "oil",
+    { key = "oil",    title = "Weapon oils",                 noun = "oil", short = "Oil",
       icon = "Interface\\Icons\\INV_Potion_100",             words = { " oil" } },
-    { key = "food",   title = "Food",                        noun = "food buff",
+    { key = "food",   title = "Food",                        noun = "food buff", short = "Food",
       icon = "Interface\\Icons\\Spell_Misc_Food" },
 }
 local BY_KEY = {}
@@ -45,26 +47,6 @@ local WARN_STEP, WARN_MAX = 1, 30
 ---------------------------------------------------------------------------
 -- Reading what you have
 ---------------------------------------------------------------------------
-local scanner
-local function Scanner()
-    if not scanner then
-        scanner = CreateFrame("GameTooltip", "ThickAsThievesConsumablesScan", nil, "GameTooltipTemplate")
-    end
-    scanner:SetOwner(WorldFrame, "ANCHOR_NONE")
-    return scanner
-end
-
--- "(30 min)", "(45 sec)", "(1 hour)" -> seconds
-local function ParseTime(text)
-    local n, unit = text:match("%((%d+)%s*(%a+)%)%s*$")
-    n = tonumber(n)
-    if not n then return nil end
-    unit = unit:lower()
-    if unit:find("^h") then return n * 3600 end
-    if unit:find("^s") then return n end
-    return n * 60
-end
-
 local function KindOf(text)
     local lower = " " .. text:lower()
     for _, k in ipairs(KINDS) do
@@ -84,26 +66,17 @@ local function HasWeapon(slot)
 end
 
 -- kind -> { name, left (seconds) } for the temporary enchants on one weapon.
+-- Also returns whether the slot holds a weapon, and whether its tooltip could
+-- be read (it can't while item data is still loading).
 local function WeaponEnchants(slot)
     local found = {}
-    if not HasWeapon(slot) then return found, false end
-    local tt = Scanner()
-    tt:ClearLines()
-    tt:SetInventoryItem("player", SLOT_ID[slot])
-    for i = 2, tt:NumLines() do
-        local fs = _G["ThickAsThievesConsumablesScanTextLeft" .. i]
-        local text = fs and fs:GetText()
-        if text and not issecret(text) then
-            local r, g, b = fs:GetTextColor()
-            local left = ParseTime(text)
-            if left and g > 0.9 and r < 0.2 and b < 0.2 then          -- green timed line
-                local kind = KindOf(text)
-                if kind then found[kind] = { name = text:gsub("%s*%(.-%)%s*$", ""), left = left } end
-            end
-        end
+    if not HasWeapon(slot) then return found, false, true end
+    local list = TAT.WeaponEnchants(SLOT_ID[slot])
+    for _, e in ipairs(list or {}) do
+        local kind = KindOf(e.name)
+        if kind then found[kind] = e end
     end
-    tt:Hide()
-    return found, true
+    return found, true, list ~= nil
 end
 
 -- The Well Fed buff: seconds left, or nil when you don't have it.
@@ -134,42 +107,61 @@ local function Minutes(secs)
     return ("%d min"):format(math.max(1, math.floor(secs / 60 + 0.5)))
 end
 
--- Current state of everything, and the reminders that are due:
--- state[kind][slot] = { name, left } or false; reminders = { { kind, slot, text, missing } }
+local MISSING_C, LOW_C = "|cffff4040", "|cffffaa00"
+
+-- Current state of everything, and the reminders that are due, one per kind:
+-- state[kind][slot] = { name, left } or false (none) or nil (no weapon);
+-- reminders = { { kind, status, missing, chat } }. status is the short text for
+-- the panel ("Missing", "MH missing", "OH 4 min", "MH missing · OH 4 min");
+-- missing is true when anything is missing (red) rather than only low (orange).
 local function Check()
     local state, reminders = {}, {}
     local weapons = {}
     for _, slot in ipairs(SLOTS) do
-        local found, has = WeaponEnchants(slot)
-        weapons[slot] = { found = found, has = has }
+        local found, has, known = WeaponEnchants(slot)
+        weapons[slot] = { found = found, has = has, known = known }
     end
     for _, k in ipairs(KINDS) do
         local cfg = DB[k.key]
         state[k.key] = {}
-        if k.key == "food" then
+        if k.key == "poison" and not isRogue then
+            -- other classes can't use poisons: never remind
+        elseif k.key == "food" then
             local left = FoodLeft()
             state.food.on = left and { name = "Well Fed", left = left } or false
-            if cfg.on then
-                if not left then
-                    reminders[#reminders + 1] = { kind = k, text = "No food buff", missing = true }
-                elseif left < cfg.warn * 60 then
-                    reminders[#reminders + 1] = { kind = k, text = ("Food buff: %s left"):format(Minutes(left)) }
-                end
+            if cfg.on and not left then
+                reminders[#reminders + 1] = { kind = k, missing = true,
+                    status = MISSING_C .. "Missing|r", chat = "No food buff" }
+            elseif cfg.on and left < cfg.warn * 60 then
+                reminders[#reminders + 1] = { kind = k,
+                    status = LOW_C .. Minutes(left) .. "|r", chat = ("Food buff: %s left"):format(Minutes(left)) }
             end
         else
+            local parts, chat, missing, all = {}, {}, false, true
             for _, slot in ipairs(SLOTS) do
                 local w = weapons[slot]
                 local e = w.found[k.key]
                 state[k.key][slot] = w.has and (e or false) or nil
-                if cfg[slot] and w.has then
+                if cfg[slot] and w.has and w.known then
                     if not e then
-                        reminders[#reminders + 1] = { kind = k, slot = slot, missing = true,
-                            text = ("%s: no %s"):format(SLOT_LABEL[slot], k.noun) }
+                        missing = true
+                        parts[#parts + 1] = MISSING_C .. SLOT_SHORT[slot] .. " missing|r"
+                        chat[#chat + 1] = ("%s: none"):format(SLOT_LABEL[slot])
                     elseif e.left < cfg.warn * 60 then
-                        reminders[#reminders + 1] = { kind = k, slot = slot,
-                            text = ("%s %s: %s left"):format(SLOT_LABEL[slot], k.noun, Minutes(e.left)) }
+                        all = false
+                        parts[#parts + 1] = LOW_C .. SLOT_SHORT[slot] .. " " .. Minutes(e.left) .. "|r"
+                        chat[#chat + 1] = ("%s: %s left"):format(SLOT_LABEL[slot], Minutes(e.left))
                     end
                 end
+            end
+            if #parts > 0 then
+                local status = table.concat(parts, "  |cff999999·|r  ")
+                -- every watched hand missing: just "Missing"
+                local watched = (cfg.mh and weapons.mh.has and weapons.mh.known and 1 or 0)
+                    + (cfg.oh and weapons.oh.has and weapons.oh.known and 1 or 0)
+                if missing and all and #parts == watched then status = MISSING_C .. "Missing|r" end
+                reminders[#reminders + 1] = { kind = k, missing = missing, status = status,
+                    chat = ("%s: %s"):format(k.short, table.concat(chat, ", ")) }
             end
         end
     end
@@ -180,20 +172,22 @@ end
 -- Reminder panel: one row per reminder, icon and text. Out of combat only.
 ---------------------------------------------------------------------------
 local panel, rows = nil, {}
-local MAX_ROWS = 7
+local MAX_ROWS = #KINDS
+local ROW_H, PAD = 20, 10
 
 local function CreatePanel()
     panel = UI.Panel("ThickAsThievesConsumablesPanel", UIParent, DB.panelPos)
     panel:SetFrameStrata("MEDIUM")
-    local title = panel:CreateFontString(nil, "ARTWORK", UI.FONT_EYEBROW)
-    title:SetPoint("TOPLEFT", 10, -9)
-    title:SetText("CONSUMABLES")
     for i = 1, MAX_ROWS do
+        local y = -PAD - 2 - (i - 1) * ROW_H
         local icon = UI.Icon(panel, 14)
-        icon.holder:SetPoint("TOPLEFT", 10, -24 - (i - 1) * 19)
-        local text = panel:CreateFontString(nil, "ARTWORK", UI.FONT_SMALL)
-        text:SetPoint("LEFT", icon.holder, "RIGHT", 6, 0)
-        rows[i] = { icon = icon, text = text }
+        icon.holder:SetPoint("TOPLEFT", PAD, y)
+        local label = panel:CreateFontString(nil, "ARTWORK", UI.FONT_SMALL)
+        label:SetPoint("LEFT", icon.holder, "RIGHT", 6, 0)
+        local status = panel:CreateFontString(nil, "ARTWORK", UI.FONT_SMALL)
+        status:SetPoint("RIGHT", panel, "TOPRIGHT", -PAD - 4, y - 8)
+        status:SetJustifyH("RIGHT")
+        rows[i] = { icon = icon, label = label, status = status }
     end
     panel:SetScript("OnMouseUp", function(self, button)
         if button == "LeftButton" and not self.dragged then TAT.OpenWindow("consumables") end
@@ -220,18 +214,22 @@ local function UpdatePanel(reminders)
     local show = DB.showPanel and #reminders > 0 and not InCombatLockdown()
         and (not DB.onlyInstances or InInstance())
     if not show then panel:Hide() return end
-    local width = 110
+    local labelW, statusW = 0, 0
     for i = 1, MAX_ROWS do
         local row, r = rows[i], reminders[i]
         row.icon.holder:SetShown(r ~= nil)
-        row.text:SetShown(r ~= nil)
+        row.label:SetShown(r ~= nil)
+        row.status:SetShown(r ~= nil)
         if r then
             row.icon:SetTexture(r.kind.icon)
-            row.text:SetText(r.missing and ("|cffff4040" .. r.text .. "|r") or ("|cffffaa00" .. r.text .. "|r"))
-            width = math.max(width, row.text:GetStringWidth() + 46)
+            row.label:SetText(r.kind.short)
+            row.status:SetText(r.status)
+            labelW = math.max(labelW, row.label:GetStringWidth())
+            statusW = math.max(statusW, row.status:GetStringWidth())
         end
     end
-    panel:SetSize(width, 30 + math.min(#reminders, MAX_ROWS) * 19)
+    -- icon, label, a gap, then the status right-aligned; room for the cut corner
+    panel:SetSize(PAD + 20 + labelW + 18 + statusW + PAD + 8, PAD * 2 + #reminders * ROW_H - 4)
     panel:Show()
 end
 
@@ -360,7 +358,7 @@ local function RunCommand(msg)
         if #reminders == 0 then
             TAT.Msg("Nothing missing or running out.", MODULE)
         else
-            for _, r in ipairs(reminders) do TAT.Msg(r.text .. ".", MODULE) end
+            for _, r in ipairs(reminders) do TAT.Msg(r.chat .. ".", MODULE) end
         end
     end
 end

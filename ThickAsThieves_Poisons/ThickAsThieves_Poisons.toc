@@ -2,7 +2,7 @@
 ## Title: |cfffff569Thick as Thieves|r: Poisons
 ## Notes: Pick a poison for each weapon and press one action bar macro to apply or refresh them, crafting from Poisons when your bags run out.
 ## Author: BenjaminSlate
-## Version: 1.1
+## Version: 1.2
 ## IconTexture: Interface\Icons\Ability_Poisons
 ## Category: Thick as Thieves
 ## Dependencies: ThickAsThieves

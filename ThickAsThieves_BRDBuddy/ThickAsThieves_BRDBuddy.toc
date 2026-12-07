@@ -2,7 +2,7 @@
 ## Title: |cfffff569Thick as Thieves|r: BRD Buddy
 ## Notes: Pickpocket marks, gold per hour, and Blackrock Depths coffer and run stats.
 ## Author: BenjaminSlate
-## Version: 1.1
+## Version: 1.2
 ## IconTexture: Interface\Icons\INV_Misc_Bag_11
 ## Category: Thick as Thieves
 ## Dependencies: ThickAsThieves

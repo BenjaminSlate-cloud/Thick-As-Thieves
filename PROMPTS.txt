@@ -43,3 +43,10 @@ Manager. Their earlier prompts are in their own repositories.
 20. Lets make this button a poison icon instead. Can we also add a module for consumables reminders. Different settings for poisons, sharpening/weightstones, weapon oils and food
 
 21. Okay we now need to adjust the panel to fit the extra tab
+
+22. I'd like to clean up the consumables reminder window. Maybe fix the capitalization so it doesn't look so amateurish, and make the reminders more minimal for MH/OH
+
+23. I preferred the icons
+24. The poison module seems to think having sharpening stones on your weapons are poisons. Is there a way to fix that?
+
+25. Can you double check everything and try to find any edge-case bugs like that?

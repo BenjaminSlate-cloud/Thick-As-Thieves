@@ -839,7 +839,7 @@ end
 
 local function SetBanner(show)
     DB.showBanner = show
-    banner:SetShown(show)
+    if banner then banner:SetShown(show) end
 end
 
 ---------------------------------------------------------------------------

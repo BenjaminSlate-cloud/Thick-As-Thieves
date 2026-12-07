@@ -110,6 +110,54 @@ function TAT.SetupDB(db, version, migrations, defaults)
     return db
 end
 
+-- Temporary enchants on a weapon (poisons, sharpening stones, weightstones,
+-- oils), read from the green "<name> (<time>)" lines its tooltip shows.
+-- Returns a list of { name, left (seconds) }, or nil when the tooltip can't be
+-- read (no weapon, or its text is hidden from addons, as in combat).
+local scanner
+local UNIT_SECS = { sec = 1, min = 60, hour = 3600, hr = 3600, day = 86400 }
+
+-- Finds the "(30 min)" part anywhere in the line (a line can also carry other
+-- brackets, like "Sharpened (+8 Damage) (30 min)" or a charge count).
+-- Returns seconds and the line without that part.
+local function ParseTime(text)
+    for group, n, unit in text:gmatch("(%((%d+)%s*(%a+)%))") do
+        unit = unit:lower()
+        for key, secs in pairs(UNIT_SECS) do
+            if unit:sub(1, #key) == key then
+                local name = strtrim((text:gsub(group:gsub("%p", "%%%0"), "", 1)))
+                return tonumber(n) * secs, name
+            end
+        end
+    end
+end
+
+function TAT.WeaponEnchants(slotID)
+    if not GetInventoryItemID("player", slotID) then return nil end
+    if not scanner then
+        scanner = CreateFrame("GameTooltip", "ThickAsThievesScanTooltip", nil, "GameTooltipTemplate")
+    end
+    scanner:SetOwner(WorldFrame, "ANCHOR_NONE")
+    scanner:ClearLines()
+    scanner:SetInventoryItem("player", slotID)
+    if scanner:NumLines() < 2 then scanner:Hide(); return nil end      -- item data not loaded yet
+    local list = {}
+    for i = 2, scanner:NumLines() do
+        local fs = _G["ThickAsThievesScanTooltipTextLeft" .. i]
+        local text = fs and fs:GetText()
+        if text and TAT.issecret(text) then scanner:Hide(); return nil end
+        if text then
+            local r, g, b = fs:GetTextColor()
+            local left, name = ParseTime(text)
+            if left and g > 0.9 and r < 0.2 and b < 0.2 then      -- green timed line
+                list[#list + 1] = { name = name, left = left }
+            end
+        end
+    end
+    scanner:Hide()
+    return list
+end
+
 -- Saved data from a standalone addon (e.g. Pickpocket Tracker), if that addon
 -- is still enabled this session. Modules copy it once into their own data.
 function TAT.LegacyData(globalName)

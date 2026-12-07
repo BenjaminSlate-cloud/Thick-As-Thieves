@@ -105,13 +105,30 @@ end
 local pending = { mh = 0, oh = 0 }   -- slot -> time until which it's skipped
 local pendingLeft = { mh = 0, oh = 0 } -- seconds left on the slot when we clicked
 
--- returns: equipped weapon?, has a temporary enchant?, seconds left
+-- equipped, has poison, seconds left. Only a poison counts: a sharpening
+-- stone, weightstone or oil is also a temporary enchant, so the weapon's
+-- tooltip is read to tell them apart. When the tooltip can't be read (in
+-- combat), the game's enchant info is used as before.
 local function SlotState(key)
     local item = GetInventoryItemID("player", SLOT_ID[key])
     if not item or not IsWeapon(item) then return false, false, 0 end
     local hasMH, mhExp, _, _, hasOH, ohExp = GetWeaponEnchantInfo()
-    if key == "mh" then return true, hasMH and true or false, (mhExp or 0) / 1000 end
-    return true, hasOH and true or false, (ohExp or 0) / 1000
+    local hasAny, exact = hasMH, mhExp
+    if key == "oh" then hasAny, exact = hasOH, ohExp end
+    local enchants = TAT.WeaponEnchants(SLOT_ID[key])
+    -- tooltip unreadable, or the game reports an enchant the tooltip doesn't
+    -- show yet: trust the game rather than re-applying over a poison
+    if not enchants or (#enchants == 0 and hasAny) then
+        return true, hasAny and true or false, (exact or 0) / 1000
+    end
+    for _, e in ipairs(enchants) do
+        if e.name:lower():find("poison", 1, true) then
+            -- the game's timer is exact; use it when the poison is the only enchant
+            local left = (#enchants == 1 and exact) and exact / 1000 or e.left
+            return true, true, left
+        end
+    end
+    return true, false, 0
 end
 
 local function NeedsPoison(key)
@@ -267,8 +284,10 @@ local function NextAction()
     end
     if not key then return { kind = "none" } end
     local id = DB[key]
-    local has = SlotState(key) and select(2, SlotState(key))
-    if ItemCount(id) > 0 then return { kind = "apply", key = key, id = id, replace = has } end
+    -- any temporary enchant (a poison, or a stone or oil) makes the game ask to replace it
+    local hasMH, _, _, _, hasOH = GetWeaponEnchantInfo()
+    local replace = (key == "mh" and hasMH or key == "oh" and hasOH) and true or false
+    if ItemCount(id) > 0 then return { kind = "apply", key = key, id = id, replace = replace } end
     if PoisonsOpen() then return { kind = "craft", key = key, id = id } end
     return { kind = "open", key = key, id = id }
 end
@@ -348,7 +367,7 @@ local function NextText()
 end
 
 local function ShowStatus(tt)
-    tt:AddLine(MODULE, 1, 0.82, 0)
+    tt:AddLine(MODULE, 1, 0.96, 0.41)
     for _, k in ipairs(SLOTS) do
         local equipped, has, left = SlotState(k)
         local status
@@ -363,7 +382,7 @@ local function ShowStatus(tt)
     tt:AddLine("Next press: " .. text, 0.4, 0.87, 0.4, true)
     if problem and a.kind == "craft" then tt:AddLine(problem, 1, 0.3, 0.3, true) end
     if a.kind == "apply" and a.replace then
-        tt:AddLine("If the game asks to replace the current poison, click Yes.", 1, 0.82, 0, true)
+        tt:AddLine("If the game asks to replace the current enchant, click Yes.", 0.4, 0.8, 1, true)
     end
 end
 
@@ -638,14 +657,16 @@ local function PlanRestock()
         if missing > 0 then
             local price, stack, avail, extended = MerchantItem(i)
             if not extended then
-                local each = price / math.max(stack, 1)
-                local n = missing
-                if avail >= 0 then n = math.min(n, avail) end
-                if each > 0 then n = math.min(n, math.floor((GetMoney() - total) / each)) end
-                if n < missing then short = true end
-                if n > 0 then
-                    plan[#plan + 1] = { index = i, id = id, count = n, cost = each * n }
-                    total = total + each * n
+                -- the vendor sells in lots of `stack`; buy whole lots (rounding up)
+                stack = math.max(stack, 1)
+                local lots = math.ceil(missing / stack)
+                if avail >= 0 then lots = math.min(lots, avail) end
+                if price > 0 then lots = math.min(lots, math.floor((GetMoney() - total) / price)) end
+                if lots * stack < missing then short = true end
+                if lots > 0 then
+                    plan[#plan + 1] = { index = i, id = id, count = lots * stack, lots = lots, stack = stack,
+                                        cost = price * lots }
+                    total = total + price * lots
                 end
             end
         end
@@ -669,11 +690,15 @@ local function Restock()
         return
     end
     for _, p in ipairs(plan) do
-        local left, max = p.count, math.max(GetMerchantItemMaxStack(p.index) or p.count, 1)
-        while left > 0 do
-            local n = math.min(left, max)
-            BuyMerchantItem(p.index, n)
-            left = left - n
+        if p.stack > 1 then
+            for _ = 1, p.lots do BuyMerchantItem(p.index, 1) end          -- one lot per purchase
+        else
+            local left, max = p.count, math.max(GetMerchantItemMaxStack(p.index) or p.count, 1)
+            while left > 0 do
+                local n = math.min(left, max)
+                BuyMerchantItem(p.index, n)
+                left = left - n
+            end
         end
     end
     Print(("Bought %s for %s."):format(ListText(plan), TAT.Money(total)))
@@ -889,7 +914,7 @@ local function UpdateTab()
     local text, a = NextText()
     if not isRogue then text = "|cff999999Poisons are for rogues.|r" end
     nextLine:SetText(text .. ((isRogue and a.kind == "apply" and a.replace)
-        and "\n|cff66ccffIf the game asks to replace the current poison, click Yes.|r" or ""))
+        and "\n|cff66ccffIf the game asks to replace the current enchant, click Yes.|r" or ""))
     UpdateReagents()
 end
 
