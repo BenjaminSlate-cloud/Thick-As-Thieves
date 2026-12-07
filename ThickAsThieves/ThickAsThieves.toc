@@ -2,7 +2,7 @@
 ## Title: |cfffff569Thick as Thieves|r
 ## Notes: A rogue's toolkit for WoW Forever. Core of the suite: shared window, settings and minimap button.
 ## Author: BenjaminSlate
-## Version: 1.0
+## Version: 1.1
 ## IconTexture: Interface\Icons\ClassIcon_Rogue
 ## Category: Thick as Thieves
 ## SavedVariables: ThickAsThievesDB

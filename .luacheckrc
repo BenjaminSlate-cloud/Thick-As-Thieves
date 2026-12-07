@@ -9,6 +9,9 @@ only = { "1" }
 -- Globals the suite creates
 globals = {
     "ThickAsThieves", "ThickAsThievesDB", "ThickAsThieves_OnAddonCompartmentClick",
+    "ThickAsThieves_BRDBuddyDB", "SLASH_THICKASTHIEVESPP1", "SLASH_THICKASTHIEVESPP2", "ThickAsThieves_LockpickingDB",
+    "ThickAsThieves_PoisonsDB", "SLASH_THICKASTHIEVESPOISON1", "ThickAsThieves_ConsumablesDB",
+    "PoisonManager",        -- kept so existing PoisonMgr macros keep working
     "SLASH_THICKASTHIEVES1", "SLASH_THICKASTHIEVES2", "SlashCmdList",
     "StaticPopupDialogs",
 }
@@ -21,7 +24,13 @@ read_globals = {
     -- namespaces
     "C_AddOns", "C_Container", "C_Item", "C_NamePlate", "C_Spell", "C_Timer", "Enum", "Item", "Settings",
     -- functions
-    "CreateFrame", "GetAddOnMetadata", "GetCursorPosition", "GetInstanceInfo", "GetMoney", "GetTime",
+    "CreateFrame", "WorldFrame", "MerchantFrame", "GetTradeSkillNumMade", "GetTradeSkillReagentItemLink", "BuyMerchantItem", "C_MerchantFrame", "C_UnitAuras", "GetMerchantItemID", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "GetMerchantNumItems", "IsSpellKnown", "ClearOverrideBindings", "SetOverrideBindingClick", "GetBindingText", "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "CreateFont", "CreateColor", "GetAddOnMetadata", "GetContainerItemID", "UseContainerItem", "GetSpellInfo",
+    "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo", "GetNumLootItems",
+    "GetInventoryItemID", "GetWeaponEnchantInfo", "GetItemInfo", "GetItemIcon", "GetItemCount",
+    "GetItemInfoInstant", "UnitClass", "C_TradeSkillUI", "CloseTradeSkill", "DoTradeSkill",
+    "ExpandTradeSkillSubClass", "GetNumTradeSkills", "GetTradeSkillInfo", "GetTradeSkillItemLink",
+    "GetTradeSkillLine", "GetTradeSkillNumReagents", "GetTradeSkillReagentInfo",
+    "CreateMacro", "EditMacro", "GetMacroBody", "GetMacroIndexByName", "GetMacroInfo", "PickupMacro", "GetCursorPosition", "GetInstanceInfo", "GetMoney", "GetTime",
     "HideUIPanel", "InCombatLockdown", "IsInInstance", "IsPlayerSpell", "IsStealthed",
     "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize",
     "PlaySound", "StaticPopup_Show", "UnitCanAttack", "UnitExists", "UnitGUID", "UnitIsDead",

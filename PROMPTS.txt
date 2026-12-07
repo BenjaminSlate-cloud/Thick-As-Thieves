@@ -8,3 +8,38 @@ Manager. Their earlier prompts are in their own repositories.
 2. Yes lets start with step 1, new repository named "Thick as Thieves"
 
 3. Commit
+
+4. Okay start step 2, I've completed step 1
+
+5. Okay lets split the lockpicking functionallity into its own module
+
+6. okay lets do step 3 now
+
+7. Lets give the Pickpocketing stats page its own menu that you open from a tab in the main Thick as Thieves settings page. Lets also rename it to BRD Buddy
+
+8. Okay lets continue to step 4, defining a visual identity
+
+9. Id like the windows to be more stylistic. Minimalist but rogueish, and not just default WoW looking
+
+10. Can we remove the "open settings" button from the Thick as Thieves overview page and instead add a gear icon at the top right of the window (visible from all tabs) next to the X that instead opens settings? I'd also like to add a tab to the page for the Lockpicking Module that lets you add a keybind to press when hovering over a lockbox to pick it
+
+11. can we make the banner able to be dragged to dynamically resize?
+
+12. Its causing my keyboard to stop working in game whenever I reload
+
+13. The font on all the windows is a little small and fuzzy, is there a different more readable font that we can use
+
+14. Perfect, is there any other rogue specific addon functionallity that might be a good idea to bundle in with this
+15. The reagent restock could be added to the Poison Manager module, but I'd like it to first check if the Rogue has the "Reagent Economy" Legacy Talent before offering that service. If they have that talent, keep functionality the same, but if they do not then add a reagent restock option
+
+16. Can we also add functionality to buy the reagents for each poison based on the stack size indicated, also using the same Reagent Economy restrictions
+
+17. Add a debug command to turn on/off the Reagent Restocking even while the talent is selected. Also add a command to hide the BRD Buddy banner "/brdb hide" and "/brdb show"
+
+18. Okay we need to add a button to initiate the auto-restocking. I dont want it to automatically buy the stuff when opening the vendor. Maybe attach a button to the vendor screen (if it's a poison vendor specifically) that will buy the mats needed
+
+19. We also need to include vials in this reagent stocking check
+
+20. Lets make this button a poison icon instead. Can we also add a module for consumables reminders. Different settings for poisons, sharpening/weightstones, weapon oils and food
+
+21. Okay we now need to adjust the panel to fit the extra tab

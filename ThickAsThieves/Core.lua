@@ -129,10 +129,14 @@ end
 ---------------------------------------------------------------------------
 -- Modules the suite knows about, so the Overview can show what's missing.
 TAT.KNOWN = {
-    { addon = "ThickAsThieves_Pickpocket", title = "Pickpocket",
-      description = "Pickpocket marks, gold per hour, BRD coffer and run stats, right-click lockpicking." },
+    { addon = "ThickAsThieves_BRDBuddy", title = "BRD Buddy",
+      description = "Pickpocket marks, gold per hour, and Blackrock Depths coffer and run stats." },
     { addon = "ThickAsThieves_Poisons", title = "Poisons",
       description = "Apply, refresh and craft poisons from one action bar macro." },
+    { addon = "ThickAsThieves_Consumables", title = "Consumables",
+      description = "Reminders for poisons, sharpening stones and weightstones, weapon oils and food." },
+    { addon = "ThickAsThieves_Lockpicking", title = "Lockpicking",
+      description = "Right-click a locked box, or hover it and press your key, to pick the lock." },
 }
 
 function TAT.RegisterModule(key, def)
@@ -170,7 +174,9 @@ local function Help()
     for m in TAT.EachModule() do
         if #m.commands > 0 then
             H(m.title)
-            for _, c in ipairs(m.commands) do L(c.usage, c.help) end
+            for _, c in ipairs(m.commands) do
+                if c.usage then L(c.usage, c.help) end   -- extra words share one entry
+            end
         end
     end
 end
@@ -210,10 +216,19 @@ end
 ---------------------------------------------------------------------------
 -- Core saved data and startup
 ---------------------------------------------------------------------------
-local DB_VERSION = 1
+local DB_VERSION = 2
+local MIGRATIONS = {
+    -- 2: window position and last tab moved into db.window
+    [2] = function(db)
+        if db.winPos or db.winTab then
+            db.window = { pos = db.winPos, tab = db.winTab }
+        end
+        db.winPos, db.winTab = nil, nil
+    end,
+}
 local DEFAULTS = {
     angle = 200, hideMinimap = false, debug = false,
-    winPos = { "CENTER", "CENTER", 0, 40 },
+    window = { pos = { "CENTER", "CENTER", 0, 40 } },
 }
 
 local boot = CreateFrame("Frame")
@@ -222,7 +237,7 @@ boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", function(self, event, name)
     if event == "ADDON_LOADED" and name == ADDON then
         ThickAsThievesDB = ThickAsThievesDB or {}
-        TAT.db = TAT.SetupDB(ThickAsThievesDB, DB_VERSION, nil, DEFAULTS)
+        TAT.db = TAT.SetupDB(ThickAsThievesDB, DB_VERSION, MIGRATIONS, DEFAULTS)
     elseif event == "PLAYER_LOGIN" then
         -- every module has registered by now
         TAT.CreateMinimapButton()
