@@ -12,6 +12,7 @@ individually in the game's AddOns list.
 | `ThickAsThieves_Poisons` | Apply, refresh and craft poisons from one action bar macro |
 | `ThickAsThieves_Consumables` | Reminders for poisons, sharpening stones and weightstones, weapon oils and food |
 | `ThickAsThieves_Lockpicking` | Right-click a locked box, or hover it and press your key, to pick the lock |
+| `ThickAsThieves_Combat` | Colors the game's own energy bar (Personal Resource Display) at energy levels you set, and adds icons beside the game's Cooldown Manager for procs (Crusader, your own) and anything it doesn't track |
 
 ## Install
 
@@ -25,19 +26,37 @@ every folder inside it into:
 World of Warcraft/_forever_/Interface/AddOns/
 ```
 
+## Combat module in combat
+
+WoW Forever hides buff and debuff details from addons during combat. The Combat module
+never reads them in a fight: it gives the game's own aura containers the spell IDs to
+watch, and the game draws the icons and times beside its Cooldown Manager. Out of combat
+it learns spell IDs by name, so an icon that never shows starts working once that buff has
+been up out of combat once. The energy bar's color comes from a color curve the game
+evaluates, so it changes in combat too.
+
 ## Look
 
-The suite draws its own frames ("Shadow and steel"): near-black windows with thin steel
-edges, a cut top-right corner and a rogue-yellow blade along the top; tabs along the top,
-outline buttons and square checkboxes. Text is set in Fira Sans, bundled in
-`ThickAsThieves/Fonts` under the SIL Open Font License (`FiraSans-OFL.txt`).
+Windows are journals: a dark leather cover with a stitched spine down the left, rounded
+right corners, the game's gold title and close button, and bookmark ribbons sticking out of
+the right edge for tabs. The page is set into the cover, near-black. Each window is as tall as
+its tallest tab needs, so there's no empty space at the bottom, and every tab shares that height. Inside, it's an old notebook: a warm dark page with faint ruled lines; each section on a
+warm panel with a bronze edge and its label underlined in gold. Text is the game's own Friz
+Quadrata in warm off-white; checkboxes are bronze squares with a gold tick; buttons are dark
+leather with a bronze edge, and one gold primary button; icons have the Cooldown Manager's
+rounded frame. Popups are the game's dark dialogs.
+
+The BRD Buddy banner matches: a warm dark panel with a bronze edge and a short gold line,
+parchment labels and warm white values in Friz Quadrata, and small leather buttons.
 
 ## Using it
 
 - **Minimap button:** click to open the stats window, right-click for settings, drag to move.
   The suite also appears in the game's AddOns button next to the minimap.
-- **Stats window** (`/tat`): an Overview tab showing which modules are installed, then one or
-  more tabs per module.
+- **Stats window** (`/tat`): a Status tab with your rogue at a glance (each weapon's poison
+  and time left, food and stones, this session's gold, reagents and lockpicking, and quick
+  buttons), then one or more tabs per module. Which modules are installed is listed on the
+  Options page.
 - **Settings:** the gear at the top right of the window, or *Options → AddOns → Thick as Thieves* (`/tat config`), with a page per module.
 
 ## BRD Buddy module
@@ -50,11 +69,10 @@ outline buttons and square checkboxes. Text is set in Fira Sans, bundled in
 - **Sellables:** each looted item counts at whichever pays more: its AH price after the 5%
   cut (Auctionator or TSM) or its vendor price.
 - **Pickpocket marks:** a gold circle above mobs you've pickpocketed in the last 8 minutes.
-- **BRD Buddy tab** in the main window: this session, the current run, break-even key
-  prices and your lifetime total at a glance, with an **Open BRD Buddy** button.
-- **BRD Buddy window** (`/tat buddy`, or click the banner): **Coffers** (Relic and Dark Coffer
-  averages and break-even key price), **BRD Runs** (averages per run, best and recent runs)
-  and **Lifetime** (lifetime Blackrock Depths totals), with a button back to the main window.
+- **BRD Buddy tab** in the main window (`/tat buddy`, or click the banner): everything on one
+  page that scrolls: this session, the current run, **coffer** averages and break-even key
+  prices (Relic and Dark Coffer), **BRD runs** (averages per run, best and recent runs) and
+  **lifetime** Blackrock Depths totals. Scroll with the mouse wheel or the slim bar on the right.
 - **Coming from Pickpocket Tracker?** Your coffer stats, runs and lifetime totals are
   imported automatically the first time you log in with both installed, and the old
   addon is turned off. `/brdb` is a shortcut for the module's commands (`/brdb hide`, `/brdb show`,
@@ -119,10 +137,10 @@ each module's commands.
 | `/tat start`, `/tat pause` | Start or pause tracking |
 | `/tat gold` | Reset the banner (runs and lifetime totals are kept) |
 | `/tat show`, `/tat hide` | Show or hide the banner |
-| `/tat buddy` | Open or close the BRD Buddy window |
-| `/tat coffer`, `/tat runs`, `/tat lifetime` | Open BRD Buddy on that tab |
+| `/tat buddy` | Open or close the BRD Buddy tab |
+| `/tat coffer`, `/tat runs`, `/tat lifetime` | Open BRD Buddy scrolled to that part |
 | `/tat coffer report` | Print coffer stats to chat |
-| `/tat scan` | Search the AH for coffer item prices (AH must be open) |
+| `/tat scan` | Search the AH for coffer item prices (AH must be open), same as the **Scan Coffer Prices** button under the AH window |
 | `/tat runs new` | Save the current run and start a new one |
 | `/tat runs gap <minutes>` | Minutes away before a new run starts automatically (default 30) |
 | `/tat runs ask <minutes>` | Minutes without a new BRD run before entering BRD asks (default 25) |

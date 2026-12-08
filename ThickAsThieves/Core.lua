@@ -175,7 +175,7 @@ end
 --     minimapTooltip = fn(tooltip),
 -- })
 ---------------------------------------------------------------------------
--- Modules the suite knows about, so the Overview can show what's missing.
+-- Modules the suite knows about, so the Options page can show what's missing.
 TAT.KNOWN = {
     { addon = "ThickAsThieves_BRDBuddy", title = "BRD Buddy",
       description = "Pickpocket marks, gold per hour, and Blackrock Depths coffer and run stats." },
@@ -185,6 +185,8 @@ TAT.KNOWN = {
       description = "Reminders for poisons, sharpening stones and weightstones, weapon oils and food." },
     { addon = "ThickAsThieves_Lockpicking", title = "Lockpicking",
       description = "Right-click a locked box, or hover it and press your key, to pick the lock." },
+    { addon = "ThickAsThieves_Combat", title = "Combat",
+      description = "Energy bar colors for the game's resource display, and proc icons beside its Cooldown Manager." },
 }
 
 function TAT.RegisterModule(key, def)

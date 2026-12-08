@@ -13,7 +13,7 @@ local DB                                          -- ThickAsThieves_ConsumablesD
 
 local SLOTS      = { "mh", "oh" }
 local SLOT_ID    = { mh = 16, oh = 17 }
-local SLOT_LABEL = { mh = "Main hand", oh = "Off hand" }
+local SLOT_LABEL = { mh = "Main Hand", oh = "Off Hand" }
 local SLOT_SHORT = { mh = "MH", oh = "OH" }
 
 -- The kinds of consumable, in display order. Weapon kinds are read from the
@@ -22,9 +22,9 @@ local SLOT_SHORT = { mh = "MH", oh = "OH" }
 local KINDS = {
     { key = "poison", title = "Poisons",                     noun = "poison", short = "Poison",
       icon = "Interface\\Icons\\Ability_Poisons",            words = { "poison" } },
-    { key = "stone",  title = "Sharpening stones and weightstones", noun = "stone", short = "Stone",
+    { key = "stone",  title = "Sharpening Stones and Weightstones", noun = "stone", short = "Stone",
       icon = "Interface\\Icons\\INV_Stone_SharpeningStone_01", words = { "sharpen", "weighted", "weightstone" } },
-    { key = "oil",    title = "Weapon oils",                 noun = "oil", short = "Oil",
+    { key = "oil",    title = "Weapon Oils",                 noun = "oil", short = "Oil",
       icon = "Interface\\Icons\\INV_Potion_100",             words = { " oil" } },
     { key = "food",   title = "Food",                        noun = "food buff", short = "Food",
       icon = "Interface\\Icons\\Spell_Misc_Food" },
@@ -107,7 +107,7 @@ local function Minutes(secs)
     return ("%d min"):format(math.max(1, math.floor(secs / 60 + 0.5)))
 end
 
-local MISSING_C, LOW_C = "|cffff4040", "|cffffaa00"
+local MISSING_C, LOW_C = "|cffd9534f", "|cffe0a040"
 
 -- Current state of everything, and the reminders that are due, one per kind:
 -- state[kind][slot] = { name, left } or false (none) or nil (no weapon);
@@ -261,20 +261,20 @@ local function Setter(tbl, key) return function(v) tbl()[key] = v; Refresh() end
 
 local function BuildTab(page)
     local y = UI.Header(page, "Reminders", -10, PAGE_W)
-    Check_(page, { label = "Only remind me in dungeons and raids",
+    Check_(page, { label = "Only Remind Me in Dungeons and Raids",
         tooltip = "Reminders only show inside dungeons and raids. Reminders never show in combat.",
         get = function() return DB.onlyInstances end, set = function(v) DB.onlyInstances = v; Refresh() end }, 16, y)
     y = y - 24
-    Check_(page, { label = "Show the reminder panel",
+    Check_(page, { label = "Show the Reminder Panel",
         tooltip = "A small panel lists what's missing or running out. Click it to open this tab; drag to move; drag its corner to resize.",
         get = function() return DB.showPanel end, set = function(v) DB.showPanel = v; Refresh() end }, 16, y)
-    y = y - 30
+    y = y - 33
 
     for _, k in ipairs(KINDS) do
-        y = UI.Header(page, k.title, y, PAGE_W)
+        y = UI.Header(page, k.title, y, PAGE_W, k.icon)
         local cfg = function() return DB[k.key] end
         if k.key == "food" then
-            Check_(page, { label = "Remind me to eat",
+            Check_(page, { label = "Remind Me to Eat",
                 tooltip = "Reminds you when you don't have the Well Fed buff.",
                 get = function() return DB.food.on end, set = Setter(cfg, "on") }, 16, y)
         else
@@ -284,14 +284,14 @@ local function BuildTab(page)
                     get = function() return DB[k.key][slot] end, set = Setter(cfg, slot) }, 16 + (i - 1) * 110, y)
             end
         end
-        UI.Label(page, "Warn at", PAGE_W - 196, y - 3, UI.FONT_SMALL):SetTextColor(0.6, 0.6, 0.6)
+        UI.Label(page, "Warn At", PAGE_W - 196, y - 3, UI.FONT_SMALL):SetTextColor(0.61, 0.56, 0.45)
         steppers[#steppers + 1] = UI.Stepper(page, PAGE_W - 12, y,
             function() return DB[k.key].warn end,
             function(v) DB[k.key].warn = v; Refresh() end,
             WARN_STEP, 1, WARN_MAX, function(v) return v .. " min" end)
         statusLines[k.key] = UI.Label(page, nil, 16, y - 24, UI.FONT_SMALL)
         statusLines[k.key]:SetWidth(PAGE_W - 32)
-        y = y - 60
+        y = y - 48
     end
 end
 
@@ -335,9 +335,12 @@ ev:SetScript("OnEvent", function(self, event, arg1)
         DB = TAT.SetupDB(ThickAsThieves_ConsumablesDB, 1, nil, DEFAULTS)
         CreatePanel()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED",
-            "PLAYER_REGEN_DISABLED", "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "UNIT_AURA" }) do
+            "PLAYER_REGEN_DISABLED", "PLAYER_EQUIPMENT_CHANGED" }) do
             pcall(self.RegisterEvent, self, e)
         end
+        -- only your own buffs and weapons (not every unit in a group)
+        pcall(self.RegisterUnitEvent, self, "UNIT_AURA", "player")
+        pcall(self.RegisterUnitEvent, self, "UNIT_INVENTORY_CHANGED", "player")
         C_Timer.NewTicker(20, Refresh)            -- times count down
         return
     end
@@ -345,7 +348,7 @@ ev:SetScript("OnEvent", function(self, event, arg1)
         if panel then panel:Hide() end
         return
     end
-    if (event == "UNIT_AURA" or event == "UNIT_INVENTORY_CHANGED") and arg1 ~= "player" then return end
+    if event == "UNIT_AURA" and InCombatLockdown() then return end   -- reminders wait for combat to end
     Soon()
 end)
 
@@ -363,7 +366,49 @@ local function RunCommand(msg)
     end
 end
 
+-- The suite's Status tab: food, and the stone or oil on each weapon.
+local function ShortLeft(sec)
+    if sec == math.huge then return "On" end
+    if sec >= 3600 then return ("%dh %02dm"):format(sec / 3600, (sec % 3600) / 60) end
+    return math.max(1, math.floor(sec / 60 + 0.5)) .. "m"
+end
+
+local function StatusCard()
+    if not DB then return nil end
+    -- the last reading (taken on every change, and every 20 seconds) rather
+    -- than reading tooltips again on each refresh of the window
+    local state = lastState or (not InCombatLockdown() and Check())
+    if not state then return nil end
+    local rows = {}
+    local food = state.food and state.food.on
+    if DB.food.on or food then
+        rows[#rows + 1] = { icon = BY_KEY.food.icon, label = "Food", detail = food and food.name or nil,
+            value = food and ((food.left < DB.food.warn * 60 and LOW_C or "") .. ShortLeft(food.left)
+                .. (food.left < DB.food.warn * 60 and "|r" or "")) or (MISSING_C .. "None|r") }
+    end
+    for _, slot in ipairs(SLOTS) do
+        local found, kind, weapon = nil, nil, false
+        for _, key in ipairs({ "stone", "oil" }) do
+            local e = state[key][slot]
+            if e ~= nil then weapon = true end
+            if e and not found then found, kind = e, key end
+        end
+        local watched = DB.stone[slot] or DB.oil[slot]
+        if found then
+            local low = found.left < DB[kind].warn * 60
+            rows[#rows + 1] = { icon = BY_KEY[kind].icon, label = SLOT_LABEL[slot], detail = found.name,
+                value = (low and LOW_C or "") .. ShortLeft(found.left) .. (low and "|r" or "") }
+        elseif weapon and watched then
+            rows[#rows + 1] = { icon = BY_KEY[DB.stone[slot] and "stone" or "oil"].icon, dim = true,
+                label = SLOT_LABEL[slot], value = MISSING_C .. "None|r" }
+        end
+    end
+    if #rows == 0 then return nil end
+    return { title = MODULE, order = 20, rows = rows }
+end
+
 TAT.RegisterModule("consumables", {
+    status = StatusCard,
     title = MODULE,
     order = 25,
     icon = "Interface\\Icons\\Spell_Misc_Food",

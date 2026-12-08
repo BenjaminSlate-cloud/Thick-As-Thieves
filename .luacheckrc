@@ -11,6 +11,7 @@ globals = {
     "ThickAsThieves", "ThickAsThievesDB", "ThickAsThieves_OnAddonCompartmentClick",
     "ThickAsThieves_BRDBuddyDB", "SLASH_THICKASTHIEVESPP1", "SLASH_THICKASTHIEVESPP2", "ThickAsThieves_LockpickingDB",
     "ThickAsThieves_PoisonsDB", "SLASH_THICKASTHIEVESPOISON1", "ThickAsThieves_ConsumablesDB",
+    "ThickAsThieves_CombatDB",
     "PoisonManager",        -- kept so existing PoisonMgr macros keep working
     "SLASH_THICKASTHIEVES1", "SLASH_THICKASTHIEVES2", "SlashCmdList",
     "StaticPopupDialogs",
@@ -22,7 +23,7 @@ read_globals = {
     "date", "time", "strsplit", "strtrim", "wipe", "tinsert", "CopyTable",
     "hooksecurefunc", "issecretvalue", "BreakUpLargeNumbers",
     -- namespaces
-    "C_AddOns", "C_Container", "C_Item", "C_NamePlate", "C_Spell", "C_Timer", "Enum", "Item", "Settings",
+    "C_AddOns", "C_Container", "C_CurveUtil", "C_Secrets", "geterrorhandler", "GetNumSkillLines", "GetSkillLineInfo", "AuctionHouseFrame", "AuctionFrame", "C_Texture", "C_Item", "C_NamePlate", "C_Spell", "C_Timer", "Enum", "Item", "Settings",
     -- functions
     "CreateFrame", "WorldFrame", "MerchantFrame", "GetTradeSkillNumMade", "GetTradeSkillReagentItemLink", "BuyMerchantItem", "C_MerchantFrame", "C_UnitAuras", "GetMerchantItemID", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "GetMerchantNumItems", "IsSpellKnown", "ClearOverrideBindings", "SetOverrideBindingClick", "GetBindingText", "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "CreateFont", "CreateColor", "GetAddOnMetadata", "GetContainerItemID", "UseContainerItem", "GetSpellInfo",
     "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo", "GetNumLootItems",
@@ -35,6 +36,9 @@ read_globals = {
     "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "PanelTemplates_TabResize",
     "PlaySound", "StaticPopup_Show", "UnitCanAttack", "UnitExists", "UnitGUID", "UnitIsDead",
     "UnitIsUnit", "UnitName", "UnitTokenFromGUID", "GameTooltip_Hide",
+    "UnitPower", "UnitPowerMax", "UnitPowerPercent", "UnitPowerType", "ColorPickerFrame", "unpack",
+    "NineSliceUtil", "ButtonFrameTemplate_HideButtonBar", "PanelTemplates_TabResize",
+    "PanelTemplates_SetNumTabs", "PanelTemplates_SetTab", "SETTINGS", "NOT_BOUND", "COLOR", "REMOVE", "GetSpellBaseCooldown", "UnitAffectingCombat", "GetPowerRegen", "AuraContainerSortMethod", "AuraContainerSortDirection",
     -- frames and tables
     "GameTooltip", "Minimap", "SettingsPanel", "UIParent", "UISpecialFrames", "SOUNDKIT", "_G",
     -- global strings

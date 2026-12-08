@@ -374,7 +374,7 @@ local function ShowStatus(tt)
         if not DB[k] then status = "|cff999999Not set|r"
         elseif not equipped then status = "|cff999999No weapon|r"
         elseif has then status = FormatLeft(left) .. " left"
-        else status = "|cffff4040No poison|r" end
+        else status = "|cffd9534fNo poison|r" end
         tt:AddDoubleLine(SLOT_LABEL[k] .. ": " .. ItemName(DB[k]),
             status .. (DB[k] and ("  (" .. ItemCount(DB[k]) .. " in bags)") or ""), 1, 1, 1, 1, 1, 1)
     end
@@ -425,7 +425,7 @@ end
 local ROW = 20
 function OpenPicker(key, anchor)
     if not picker then
-        picker = UI.SmallWindow("PoisonManagerPicker", 250, (#POISONS + 1) * ROW + 48, "Choose poison")
+        picker = UI.SmallWindow("PoisonManagerPicker", 250, (#POISONS + 1) * ROW + 48, "Choose Poison")
         picker.rows = {}
         local function Row(i, id)
             local r = CreateFrame("Button", nil, picker)
@@ -439,7 +439,7 @@ function OpenPicker(key, anchor)
             r.text:SetPoint("LEFT", 24, 0)
             r.count = r:CreateFontString(nil, "OVERLAY", UI.FONT_SMALL)
             r.count:SetPoint("RIGHT", -4, 0)
-            r.count:SetTextColor(0.6, 0.6, 0.6)
+            r.count:SetTextColor(0.61, 0.56, 0.45)
             r.id = id
             r:SetScript("OnClick", function(self)
                 SetPoison(picker.key, self.id)
@@ -750,7 +750,7 @@ end
 -- Poisons tab in the stats window
 ---------------------------------------------------------------------------
 local PAGE_W = UI.PAGE_W
-local slotRows, nextLine, macroHint = {}, nil, nil
+local slotRows, nextLine = {}, nil
 local reagentNote, restockCheck, reagentRows = nil, nil, {}
 local poisonCheck, poisonRows = nil, {}
 
@@ -769,25 +769,22 @@ local function BuildTab(page)
         slotRows[k] = row
         y = y - 46
     end
-    y = UI.Header(page, "Next press", y - 4, PAGE_W)
+    y = UI.Header(page, "Next Press", y + 5, PAGE_W)
     nextLine = UI.Label(page, nil, 16, y)
     nextLine:SetWidth(PAGE_W - 32)
-    y = UI.Header(page, "Action bar macro", y - 40, PAGE_W)
+    y = UI.Header(page, "Action Bar Macro", y - 40, PAGE_W)
     local mb = UI.Button(page, "Get Action Bar Macro", 180, function() PickupPoisonMacro() end,
         "Puts the PoisonMgr macro on your cursor. Drop it on an action bar and bind a key to that slot.", true)
     mb:SetPoint("TOPLEFT", 16, y)
-    macroHint = UI.Label(page, "Each press applies, refreshes, opens Poisons or crafts the next poison. " ..
-        "Choose each weapon's poison with Change above, or with /tat mh and /tat oh.", 16, y - 32, UI.FONT_HINT)
-    macroHint:SetWidth(PAGE_W - 32)
 
     -- Reagents: a restock checkbox and a target per reagent, or a note when
     -- Reagent Economy makes them unnecessary
-    y = UI.Header(page, "Reagents", y - 32 - math.max(macroHint:GetStringHeight(), 28) - 14, PAGE_W)
+    y = UI.Header(page, "Reagents", y - 34, PAGE_W)
     reagentNote = UI.Label(page, nil, 16, y, UI.FONT_SMALL)
     reagentNote:SetWidth(PAGE_W - 32)
     local h
     restockCheck, h = UI.Check(page, {
-        label = "Restock Vanish and Blind reagents at vendors",
+        label = "Restock Vanish and Blind Reagents at Vendors",
         tooltip = "At a vendor that sells them, the poison icon next to the vendor window buys Flash Powder and Blinding Powder up to the amounts below.",
         get = function() return DB.restock end,
         set = function(v) DB.restock = v; TAT.UpdateWindow() end,
@@ -814,7 +811,7 @@ local function BuildTab(page)
     end
 
     poisonCheck, h = UI.Check(page, {
-        label = "Buy reagents for my poisons at vendors",
+        label = "Buy Reagents for My Poisons at Vendors",
         tooltip = "The poison icon at vendors also buys what you need to craft each weapon's poison up to the amount below (a full stack unless you change it). "
             .. "Counts the poisons and reagents already in your bags.",
         get = function() return DB.poisonStock end,
@@ -876,7 +873,7 @@ local function UpdateReagents()
         if show then
             row.icon:SetTexture(ItemIcon(id))
             row.icon:SetDesaturated(not DB.poisonStock)
-            local known = Recipe(id) and "" or "  |cffffaa00(recipe unknown)|r"
+            local known = Recipe(id) and "" or "  |cffe0a040(recipe unknown)|r"
             row.name:SetText(ItemName(id) .. known)
             row.count:SetText(("%d in bags"):format(ItemCount(id)))
             row.target:SetText(Muted(PoisonTarget(id), DB.poisonStock))
@@ -890,7 +887,7 @@ local function UpdateReagents()
         poisonCheck:Refresh()
         reagentNote:Hide()
         local debug = DB.ignoreTalent and HasReagentEconomy()
-        restockCheck.Text:SetText("Restock Vanish and Blind reagents at vendors"
+        restockCheck.Text:SetText("Restock Vanish and Blind Reagents at Vendors"
             .. (debug and "  |cff88ccff(debug: ignoring Reagent Economy)|r" or ""))
     end
 end
@@ -906,8 +903,8 @@ local function UpdateTab()
         local state
         if not DB[k] then state = UI.NONE
         elseif not equipped then state = "|cff999999No weapon|r"
-        elseif has then state = "|cff40ff40" .. FormatLeft(left) .. " left|r"
-        else state = "|cffff4040No poison|r" end
+        elseif has then state = "|cff8fcf6f" .. FormatLeft(left) .. " left|r"
+        else state = "|cffd9534fNo poison|r" end
         row.state:SetText(state)
         row.bags:SetText(DB[k] and ("%d in bags"):format(ItemCount(DB[k])) or "")
     end
@@ -1016,9 +1013,72 @@ local function Cmd(word, usage, help)
 end
 
 ---------------------------------------------------------------------------
+-- The suite's Status tab: each weapon's poison, the next press, reagents
+---------------------------------------------------------------------------
+local GAIN, WARN, LOSS, MUTED = "|cff8fcf6f", "|cffe0a040", "|cffd9534f", "|cff9c8f74"
+local LOW_LEFT = 10 * 60                          -- under 10 minutes left shows orange
+
+local function ShortLeft(sec)
+    if sec >= 3600 then return ("%dh %02dm"):format(sec / 3600, (sec % 3600) / 60) end
+    if sec >= 60 then return math.floor(sec / 60) .. "m" end
+    return math.floor(sec) .. "s"
+end
+
+local lastCard                   -- in combat the weapon details can be hidden: show the last reading
+local function StatusCard()
+    if not DB or not isRogue then return nil end
+    if InCombatLockdown() then return lastCard end
+    local rows = {}
+    for _, k in ipairs(SLOTS) do
+        local equipped, has, left = SlotState(k)
+        local value
+        if not DB[k] then value = UI.NONE
+        elseif not equipped then value = MUTED .. "No Weapon|r"
+        elseif has then value = (left < LOW_LEFT and WARN or GAIN) .. ShortLeft(left) .. "|r"
+        else value = LOSS .. "None|r" end
+        local sub = SLOT_LABEL[k]
+        if DB[k] then
+            local n = ItemCount(DB[k])
+            local c = n == 0 and LOSS or (n < 5 and WARN or "")
+            sub = ("%s  ·  %s%d in bags%s"):format(sub, c, n, c ~= "" and "|r" or "")
+        end
+        rows[#rows + 1] = {
+            icon = DB[k] and ItemIcon(DB[k]) or DEFAULT_ICON, dim = not DB[k],
+            label = DB[k] and ItemName(DB[k]) or (MUTED .. "No Poison Chosen|r"),
+            sub = sub, value = value,
+        }
+    end
+    local text = NextText()
+    lastCard = { title = MODULE, order = 10, rows = rows, note = "|cff8fcf6fNext Press:|r " .. text }
+    return lastCard
+end
+
+local function StatusSupplies()
+    if not DB or not isRogue then return nil end
+    local rows = {}
+    for _, r in ipairs(REAGENTS) do
+        local n, want = ItemCount(r.id), DB.restock and (DB.reagents[r.id] or 0) or 0
+        local name = ItemName(r.id)
+        if name:match("^Item %d") then name = r.name end
+        rows[#rows + 1] = { icon = ItemIcon(r.id), label = name,
+            value = (n < want and WARN or "") .. n .. (n < want and "|r" or "") }
+    end
+    return rows
+end
+
+local function StatusActions()
+    if not isRogue then return nil end
+    return { { text = "Get Action Bar Macro", onClick = function() PickupPoisonMacro() end, primary = true,
+               tooltip = "Puts the PoisonMgr macro on your cursor. Drop it on an action bar and bind a key to that slot." } }
+end
+
+---------------------------------------------------------------------------
 -- Register with the suite
 ---------------------------------------------------------------------------
 TAT.RegisterModule("poisons", {
+    status = StatusCard,
+    supplies = StatusSupplies,
+    actions = StatusActions,
     title = MODULE,
     order = 20,
     icon = DEFAULT_ICON,
@@ -1027,7 +1087,7 @@ TAT.RegisterModule("poisons", {
         { key = "poisons", title = "Poisons", build = BuildTab, update = UpdateTab },
     },
     settings = {
-        { label = "Close the Poisons window after crafting",
+        { label = "Close the Poisons Window After Crafting",
           tooltip = "After the macro crafts a poison, close the Poisons window it opened.",
           get = function() return DB.autoClose end,
           set = function(v) DB.autoClose = v end },
@@ -1036,12 +1096,6 @@ TAT.RegisterModule("poisons", {
         local mb = UI.Button(panel, "Get Action Bar Macro", 180, function() PickupPoisonMacro() end,
             "Puts the PoisonMgr macro on your cursor. Drop it on an action bar and bind a key to that slot.", true)
         mb:SetPoint("TOPLEFT", 20, y - 10)
-        local hint = panel:CreateFontString(nil, "ARTWORK", UI.FONT_HINT)
-        hint:SetPoint("TOPLEFT", mb, "BOTTOMLEFT", 0, -12)
-        hint:SetWidth(520)
-        hint:SetJustifyH("LEFT")
-        hint:SetText("Choose each weapon's poison on the Poisons tab of the stats window (/tat poisons), " ..
-            "or with /tat mh and /tat oh.")
     end,
     commands = {
         Cmd("poisons", "/tat poisons",           "Open the stats window on the Poisons tab"),
@@ -1083,12 +1137,17 @@ ev:SetScript("OnEvent", function(self, event, arg1, _, arg3)
         isRogue = class == "ROGUE"
         if not isRogue then return end              -- nothing to do for other classes
         self:RegisterEvent("PLAYER_LOGIN")
-        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_UPDATE",
-            "UNIT_INVENTORY_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED",
-            "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_UPDATE",
-            "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "GET_ITEM_INFO_RECEIVED",
+        -- BAG_UPDATE_DELAYED fires once after a burst of bag changes, so plain
+        -- BAG_UPDATE (once per bag, per change) isn't needed
+        for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED",
+            "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED",
+            "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_UPDATE", "GET_ITEM_INFO_RECEIVED",
             "MERCHANT_SHOW", "MERCHANT_UPDATE", "MERCHANT_CLOSED" }) do
             pcall(self.RegisterEvent, self, e)        -- skip any event this client lacks
+        end
+        -- your own casts and weapons only (not every unit in a group)
+        for _, e in ipairs({ "UNIT_INVENTORY_CHANGED", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+            pcall(self.RegisterUnitEvent, self, e, "player")
         end
         C_Timer.NewTicker(15, function() Recompute() end)   -- poison timers tick down
         return

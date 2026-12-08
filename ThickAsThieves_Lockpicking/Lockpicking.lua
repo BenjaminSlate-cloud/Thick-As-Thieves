@@ -77,14 +77,29 @@ local function CreatePicker()
     -- closes, or the mouse moves off the box (needed when only the key is used,
     -- because then the overlay doesn't take the mouse)
     picker:SetScript("OnUpdate", function(self)
-        if not self.owner or not self.owner:IsVisible() or not self.owner:IsMouseOver() then HidePicker() end
+        if not self.owner or not self.owner:IsVisible() or not self.owner:IsMouseOver()
+            or not GameTooltip:IsShown() then
+            HidePicker()
+        end
     end)
     picker:Hide()
 end
 
 -- Put the overlay over `owner` with the macro that picks this box.
+-- Only ever cover a single item slot. Some bag addons and tooltip settings
+-- hand the tooltip to the whole screen (UIParent) instead of the slot; an
+-- overlay sized to that would swallow every right-click on screen.
+local MAX_SLOT_SIZE = 80
+local function IsItemSlot(owner)
+    if owner == UIParent or owner == WorldFrame then return false end
+    if not (owner.IsObjectType and owner:IsObjectType("Button")) then return false end
+    local w, h = owner:GetSize()
+    if issecret(w) or issecret(h) then return false end
+    return w > 0 and h > 0 and w <= MAX_SLOT_SIZE and h <= MAX_SLOT_SIZE
+end
+
 local function ShowPicker(owner, macro, showTip)
-    if not CanPickLocks() or not owner or owner == picker then return end
+    if not CanPickLocks() or not owner or owner == picker or not IsItemSlot(owner) then return end
     if not picker then CreatePicker() end
     picker:ClearAllPoints()
     picker:SetAllPoints(owner)
@@ -154,7 +169,7 @@ end)
 -- Lockpicking tab in the stats window, and the Options page
 ---------------------------------------------------------------------------
 local RIGHT_CLICK = {
-    label = "Right-click locked boxes to pick the lock",
+    label = "Right-Click Locked Boxes to Pick the Lock",
     tooltip = "Right-click a locked box in your bags, or in the trade window's \"Will not be traded\" slot, to cast Pick Lock on it. Rogues only, out of combat.",
     get = function() return DB.enabled end,
     set = function(v) DB.enabled = v; HidePicker() end,
@@ -177,9 +192,15 @@ local KEY_HELP = "Hover a locked box in your bags, or in the trade window's \"Wi
 
 -- Key row: label, key button. Returns the key button and the y below the row.
 local function KeyRow(parent, x, y)
-    UI.Label(parent, "Pick lock key", x, y - 3)
+    UI.Label(parent, "Pick Lock Key", x, y - 3)
     local kb = UI.KeyButton(parent, 140, function() return DB.key end, SetKey)
     kb:SetPoint("TOPLEFT", x + 110, y)
+    -- what the key does lives in its tooltip, not on the page
+    kb:HookScript("OnEnter", function()
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(KEY_HELP .. " Not in combat.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
     return kb, y - 30
 end
 
@@ -191,14 +212,9 @@ local function BuildTab(page)
     tabCheck, h = UI.Check(page, RIGHT_CLICK, 16, y)
     y = y - h - 4
     tabKey, y = KeyRow(page, 16, y)
-    local help = UI.Label(page, KEY_HELP, 16, y, UI.FONT_SMALL)
-    help:SetWidth(W - 32)
-    help:SetSpacing(3)
-    y = UI.Header(page, "Status", y - 62, W)
+    y = UI.Header(page, "Status", y - 4, W)
     tabStatus = UI.Label(page, nil, 16, y)
     tabStatus:SetWidth(W - 32)
-    local hint = UI.Label(page, "The game doesn't allow picking locks this way in combat.", 16, y - 36, UI.FONT_HINT)
-    hint:SetWidth(W - 32)
 end
 
 local function UpdateTab()
@@ -209,7 +225,7 @@ local function UpdateTab()
     if not (IsPlayerSpell and IsPlayerSpell(PICK_LOCK)) then
         status = "|cff999999You don't know Pick Lock on this character.|r"
     elseif not (DB.enabled or DB.key) then
-        status = "|cffffaa00Off: turn on right-click or set a key.|r"
+        status = "|cffe0a040Off: turn on right-click or set a key.|r"
     elseif DB.enabled and DB.key then
         status = ("Right-click or press %s on a locked box."):format(UI.KeyText(DB.key))
     elseif DB.key then
@@ -232,7 +248,28 @@ loader:SetScript("OnEvent", function(self, _, name)
     self:UnregisterAllEvents()
 end)
 
+-- The suite's Status tab: your lockpicking skill, or whether Pick Lock is set up.
+local function LockpickingSkill()
+    if not (GetNumSkillLines and GetSkillLineInfo) then return nil end
+    for i = 1, GetNumSkillLines() do
+        local name, header, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+        if not header and name == "Lockpicking" then return rank, maxRank end
+    end
+end
+
+local function StatusSupplies()
+    if not DB or not (IsPlayerSpell and IsPlayerSpell(PICK_LOCK)) then return nil end
+    local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(PICK_LOCK)
+    local rank, maxRank = LockpickingSkill()
+    if rank then
+        return { { icon = icon, label = "Lockpicking", value = ("%d / %d"):format(rank, maxRank) } }
+    end
+    local on = DB.enabled or DB.key
+    return { { icon = icon, label = PickLockName(), value = on and "|cff8fcf6fOn|r" or "|cffe0a040Off|r" } }
+end
+
 TAT.RegisterModule("lockpicking", {
+    supplies = StatusSupplies,
     title = MODULE,
     order = 30,
     icon = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(PICK_LOCK))
@@ -243,12 +280,7 @@ TAT.RegisterModule("lockpicking", {
     },
     settings = { RIGHT_CLICK },
     buildSettings = function(panel, y)
-        local kb, ky = KeyRow(panel, 18, y - 6)
+        local kb = KeyRow(panel, 18, y - 6)
         panel:HookScript("OnShow", function() kb:Refresh() end)
-        local hint = panel:CreateFontString(nil, "ARTWORK", UI.FONT_HINT)
-        hint:SetPoint("TOPLEFT", 20, ky - 4)
-        hint:SetWidth(520)
-        hint:SetJustifyH("LEFT")
-        hint:SetText(KEY_HELP .. " Left-click and dragging work as normal. The game doesn't allow this in combat.")
     end,
 })

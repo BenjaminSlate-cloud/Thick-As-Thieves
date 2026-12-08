@@ -1,6 +1,6 @@
 -- Thick as Thieves: BRD Buddy module
 -- Pickpocket marks, the gold per hour banner, and Blackrock Depths coffer and
--- run stats in their own BRD Buddy window. Event-driven: no combat log, no
+-- run stats on its tab in the main window. Event-driven: no combat log, no
 -- always-on OnUpdate.
 -- The suite core (ThickAsThieves) provides the window, settings, minimap button,
 -- commands and shared helpers; this module registers with it at the bottom.
@@ -164,8 +164,15 @@ end
 
 local function UpdateWindow() TAT.UpdateWindow() end
 local ImportLegacy, RetireLegacy  -- one-time import from Pickpocket Tracker; defined below
-local buddyWindow                -- the BRD Buddy window; created with the pages below
-local function OpenWindow(tab) buddyWindow:Open(tab) end
+-- BRD Buddy lives on its tab in the main window. OpenWindow() toggles it;
+-- OpenWindow("coffers" | "runs" | "lifetime") opens it scrolled to that part.
+local ScrollToSection                 -- set once the tab exists
+local function OpenWindow(section)
+    local w = TAT.mainWindow
+    if not section and w:IsShown() and w.cur == "brdbuddy" then w:Hide(); return end
+    TAT.OpenWindow("brdbuddy")
+    if ScrollToSection then ScrollToSection(section) end
+end
 local AskNewRun                  -- "start a new BRD run?" popup; defined with the zone code
 
 local Money = TAT.Money          -- coin icons, e.g. 12[gold] 47[silver]
@@ -206,8 +213,8 @@ local function BannerTooltip()
         tt:AddDoubleLine("    Best sold on the AH", Money(DB.ah), 0.7, 0.7, 0.7)
     end
     tt:AddDoubleLine("Total", Money(total), 1, 1, 1)
-    tt:AddDoubleLine("Time tracked", Clock(elapsed), 1, 1, 1, 1, 1, 1)
-    tt:AddDoubleLine("Gold per hour", elapsed >= GPH_MIN and Money(total / elapsed * 3600) or "--", 1, 1, 1, 1, 1, 1)
+    tt:AddDoubleLine("Time Tracked", Clock(elapsed), 1, 1, 1, 1, 1, 1)
+    tt:AddDoubleLine("Gold per Hour", elapsed >= GPH_MIN and Money(total / elapsed * 3600) or "--", 1, 1, 1, 1, 1, 1)
     local r = DB.inst
     if r.name then
         tt:AddLine(" ")
@@ -215,8 +222,8 @@ local function BannerTooltip()
         tt:AddDoubleLine("Raw (coin)", Money(r.coin), 1, 1, 1)
         tt:AddDoubleLine("Sellables (items)", Money((r.vendor or 0) + (r.ah or 0)), 1, 1, 1)
         tt:AddDoubleLine("Total", Money(r.gold), 1, 1, 1)
-        tt:AddDoubleLine("Time inside", Clock(RunTime(r)), 1, 1, 1, 1, 1, 1)
-        tt:AddDoubleLine("Coffers opened", r.coffers or 0, 1, 1, 1, 1, 1, 1)
+        tt:AddDoubleLine("Time Inside", Clock(RunTime(r)), 1, 1, 1, 1, 1, 1)
+        tt:AddDoubleLine("Coffers Opened", r.coffers or 0, 1, 1, 1, 1, 1, 1)
     end
     tt:AddLine(" ")
     tt:AddDoubleLine("Lifetime total (BRD)", Money(DB.life.coin + DB.life.vendor + DB.life.ah), 1, 0.96, 0.41)
@@ -231,11 +238,13 @@ local function UpdateBanner()
     local elapsed = Elapsed()
     local total = DB.raw + DB.vendor + DB.ah
     local gph = elapsed >= GPH_MIN and Money(total / elapsed * 3600) or "--"
-    local inst = "Current Instance: " .. (DB.inst.name and Money(DB.inst.gold) or "--")
-    local state = DB.running and "" or "  |cff999999(paused)|r"
+    -- labels in the notebook's parchment tone, values in its warm white
+    local function L(label) return "|cffc9b88f" .. label .. ":|r " end
+    local inst = L("Current Instance") .. (DB.inst.name and Money(DB.inst.gold) or "--")
+    local state = DB.running and "" or "  |cff9c8f74(paused)|r"
     local text = {
-        { "Raw: " .. Money(DB.raw), "Sellables: " .. Money(DB.vendor + DB.ah), "Total: " .. Money(total) },
-        { inst, "Time: " .. Clock(elapsed), "GPH: " .. gph .. state },
+        { L("Raw") .. Money(DB.raw), L("Sellables") .. Money(DB.vendor + DB.ah), L("Total") .. Money(total) },
+        { inst, L("Time") .. Clock(elapsed), L("GPH") .. gph .. state },
     }
     -- Each column is as wide as its wider cell, so both lines end at the same
     -- point and the separators line up.
@@ -253,7 +262,7 @@ local function UpdateBanner()
         x = x + w + (col < 3 and (COL_GAP * 2 + seps[1][1]:GetStringWidth()) or 0)
     end
     toggleBtn:SetText(DB.running and "Pause" or "Start")
-    banner:SetWidth(x + toggleBtn:GetWidth() + 32)     -- room for the cut corner
+    banner:SetWidth(x + toggleBtn:GetWidth() + 28)     -- room for the resize grip
 end
 
 -- Buckets: Raw = coin, Vendor = items valued at vendor price, AH = items valued
@@ -689,7 +698,7 @@ local function OnLootMessage(msg)
 end
 
 -- A run is one copy of an instance. The game gives addons the same instance ID
--- for every copy of a dungeon, so a new copy is recognised by the game's own
+-- for every copy of a dungeon, so a new copy is recognized by the game's own
 -- "<name> has been reset." message (or by entering a different instance).
 -- Zoning out and back in, dying, or pickpocketing never splits a run.
 -- Popup shown when you re-enter BRD and the current run started DB.askAfter+ minutes
@@ -770,8 +779,8 @@ end
 -- Banner: [Start/Pause]  Raw | GPH | Instance   (drag to move)
 ---------------------------------------------------------------------------
 local function CreateBanner()
-    -- suite frame (blade edge, cut corner), drag to move, position saved in DB.bannerPos
-    banner = UI.Panel("ThickAsThievesBRDBuddyBanner", UIParent, DB.bannerPos)
+    -- the suite's notebook look, drag to move, position saved in DB.bannerPos
+    banner = UI.NotebookPanel("ThickAsThievesBRDBuddyBanner", UIParent, DB.bannerPos)
     banner:SetSize(240, 46)
     banner:SetFrameStrata("MEDIUM")
 
@@ -801,7 +810,7 @@ local function CreateBanner()
             if col < 3 then
                 local sep = banner:CreateFontString(nil, "OVERLAY", UI.FONT_SMALL)
                 sep:SetText("||")          -- "||" shows a single "|" in WoW text
-                local c = UI.C.steelStrong
+                local c = UI.N.bronzeStrong
                 sep:SetTextColor(c[1], c[2], c[3])
                 seps[row][col] = sep
             end
@@ -824,6 +833,7 @@ local function CreateBanner()
     banner:SetScript("OnLeave", GameTooltip_Hide)
     -- drag the bottom-right corner to resize; the size is saved
     UI.ScaleGrip(banner, {
+        flat = true, notebook = true,
         min = 0.6, max = 2,
         get = function() return DB.bannerScale end,
         set = function(v) DB.bannerScale = v end,
@@ -863,7 +873,7 @@ local function ScanCofferPrices()
         return
     end
     if not atAuctionHouse then
-        Msg("Open the Auction House first, then click Scan coffer item prices.")
+        Msg("Open the Auction House first, then click Scan Coffer Prices below it.")
         return
     end
     local names, seen, waiting = {}, {}, 0
@@ -892,34 +902,40 @@ local function ScanCofferPrices()
     end
 end
 
--- Primary button for both settings screens.
-local function ScanButton(parent)
-    return UI.Button(parent, "Scan coffer item prices", 180, ScanCofferPrices, function(tt)
-        tt:AddLine("Scan coffer item prices")
-        tt:AddLine("Searches the Auction House for every item your coffers have dropped, "
-            .. "so AH values and break-even prices are up to date.", 1, 1, 1, true)
-        tt:AddLine(CanSearchAH() and "Requires the Auction House to be open."
-            or "Requires Auctionator.", 0.6, 0.6, 0.6, true)
-    end, true)
+-- The scan button hangs under the Auction House window, since that's the
+-- only place a search can run (opening settings would close the AH).
+local scanButton
+local function ShowScanButton()
+    local ah = AuctionHouseFrame or AuctionFrame
+    if not ah or not CanSearchAH() then return end
+    if not scanButton then
+        scanButton = UI.Button(ah, "Scan Coffer Prices", 150, ScanCofferPrices, function(tt)
+            tt:AddLine("Searches the Auction House for every item your coffers have dropped, "
+                .. "so AH values and break-even prices are up to date.", 1, 1, 1, true)
+            tt:AddLine("Uses Auctionator.", 0.6, 0.6, 0.6, true)
+        end)
+        scanButton:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", -4, -2)
+    end
+    scanButton:Show()
 end
 
 ---------------------------------------------------------------------------
 -- Settings shared by the stats window and the Options > AddOns panel
 ---------------------------------------------------------------------------
 local SETTINGS = {
-    { label = "Show gold banner",
+    { label = "Show Gold Banner",
       tooltip = "The two-line gold tracker with Start/Pause and Reset buttons. Click it to open the stats window.",
       get = function() return DB.showBanner end,
       set = function(v) SetBanner(v) end },
-    { label = "Show floating gold when you earn it",
+    { label = "Show Floating Gold When You Earn It",
       tooltip = "A short \"+47s\" rises above the banner's Total as gold comes in.",
       get = function() return DB.floatGold end,
       set = function(v) DB.floatGold = v end },
-    { label = "Start and pause tracking automatically",
+    { label = "Start and Pause Tracking Automatically",
       tooltip = "Tracking starts when you enter a dungeon or raid and pauses when you leave.",
       get = function() return DB.autoTrack end,
       set = function(v) DB.autoTrack = v end },
-    { label = "Show pickpocket circles on nameplates",
+    { label = "Show Pickpocket Circles on Nameplates",
       tooltip = "Shows a yellow circle above mobs you've pickpocketed in the last 8 minutes.",
       get = function() return not DB.hideCircles end,
       set = function(v) DB.hideCircles = not v; RefreshAll() end },
@@ -943,8 +959,8 @@ local function Header(parent, text, y) return UI.Header(parent, text, y, PAGE_W)
 -- ---------- Coffers tab ----------
 local COFFER_COLS = { ["Relic Coffer"] = PAGE_W - 122, ["Dark Coffer"] = PAGE_W - 12 }
 
-local function BuildCoffersPage(page)
-    local y = Header(page, "Averages per coffer", -10)
+local function BuildCoffersPage(page, y)
+    y = Header(page, "Averages per Coffer", y)
     for kind, x in pairs(COFFER_COLS) do
         local h = page:CreateFontString(nil, "ARTWORK", UI.FONT_EYEBROW)
         h:SetPoint("TOPRIGHT", page, "TOPLEFT", x, y - 3)
@@ -957,16 +973,17 @@ local function BuildCoffersPage(page)
         for kind, x in pairs(COFFER_COLS) do cofferCells[kind][key] = Value(page, x, y) end
         y = y - ROW
     end
-    Row("opened", "Coffers opened")
-    Row("coin",   "Avg coin")
-    Row("vendor", "Avg items (vendor value)")
-    Row("ah",     "Avg items (best price)")
-    Row("top",    "Most valuable item")
-    y = Header(page, "Break-even key price", y - 8)
-    Row("beVendor", "Vendoring everything")
-    Row("beAH",     "Selling at best price")
+    Row("opened", "Coffers Opened")
+    Row("coin",   "Avg Coin")
+    Row("vendor", "Avg Items (Vendor Value)")
+    Row("ah",     "Avg Items (Best Price)")
+    Row("top",    "Most Valuable Item")
+    y = Header(page, "Break-Even Key Price", y - 6)
+    Row("beVendor", "Vendoring Everything")
+    Row("beAH",     "Selling at Best Price")
     cofferNote = Label(page, nil, 16, y - 8, UI.FONT_HINT)
     cofferNote:SetWidth(PAGE_W - 32)
+    return y - 8 - 28                               -- room for a two-line note
 end
 
 local function UpdateCoffersPage()
@@ -1022,33 +1039,34 @@ local function BRDRuns()
     return runs
 end
 
-local function BuildRunsPage(page)
-    local y = Header(page, "Averages per run", -10)
+local function BuildRunsPage(page, y)
+    y = Header(page, "Averages per Run", y)
     local RIGHT = PAGE_W - 12
     local function Row(key, label)
         Label(page, label, 16, y)
         runCells[key] = Value(page, RIGHT, y)
         y = y - ROW
     end
-    Row("runs",    "Runs recorded")
-    Row("gold",    "Avg gold")
-    Row("coin",    "    Avg coin")
-    Row("vendor",  "    Avg items (vendor value)")
-    Row("ah",      "    Avg items (AH value)")
-    Row("time",    "Avg time inside")
-    Row("gph",     "Avg gold per hour")
-    Row("coffers", "Avg coffers opened")
+    Row("runs",    "Runs Recorded")
+    Row("gold",    "Avg Gold")
+    Row("coin",    "    Avg Coin")
+    Row("vendor",  "    Avg Items (Vendor Value)")
+    Row("ah",      "    Avg Items (AH Value)")
+    Row("time",    "Avg Time Inside")
+    Row("gph",     "Avg Gold per Hour")
+    Row("coffers", "Avg Coffers Opened")
     y = Header(page, "Totals", y - 6)
-    Row("best",    "Best run")
-    Row("total",   "All BRD runs")
-    Row("current", "Current run")
-    y = Header(page, "Recent runs", y - 6)
+    Row("best",    "Best Run")
+    Row("total",   "All BRD Runs")
+    Row("current", "Current Run")
+    y = Header(page, "Recent Runs", y - 6)
     for i = 1, 5 do
         recentLines[i] = Label(page, nil, 16, y, UI.FONT_SMALL)
         y = y - 15
     end
     runNote = Label(page, nil, 16, y - 6, UI.FONT_HINT)
     runNote:SetWidth(PAGE_W - 32)
+    return y - 6 - 14
 end
 
 local function UpdateRunsPage()
@@ -1078,7 +1096,7 @@ local function UpdateRunsPage()
             local r = runs[n - i + 1]
             recentLines[i]:SetText(r and ("%s %s    %s    %s    %s%s"):format(
                 ShortDate(r.date), date("%H:%M", r.date), Hours(r.time), Money(r.gold),
-                Plural(r.coffers or 0, "coffer"), r.current and "   |cff40ff40(current)|r" or "") or "")
+                Plural(r.coffers or 0, "coffer"), r.current and "   |cff8fcf6f(current)|r" or "") or "")
         end
     end
     local cur = DB.inst
@@ -1087,12 +1105,12 @@ local function UpdateRunsPage()
     else
         runCells.current:SetText(NONE)
     end
-    runNote:SetText(("Includes the current run. Resets and %d+ min away start a new run.\nIf no new run is detected for %d min, entering BRD asks."):format(DB.runGap, DB.askAfter))
+    runNote:SetText("")
 end
 
 -- ---------- Overview & Settings tab ----------
-local function BuildLifetimePage(page)
-    local y = Header(page, "Lifetime totals (Blackrock Depths only)", -10)
+local function BuildLifetimePage(page, y)
+    y = Header(page, "Lifetime Totals (Blackrock Depths Only)", y)
     local RIGHT = PAGE_W - 12
     local function Row(key, label)
         Label(page, label, 16, y)
@@ -1100,15 +1118,13 @@ local function BuildLifetimePage(page)
         y = y - ROW
     end
     Row("coin",        "Coin")
-    Row("vendor",      "Items (vendor value)")
-    Row("ah",          "Items (AH value)")
+    Row("vendor",      "Items (Vendor Value)")
+    Row("ah",          "Items (AH Value)")
     Row("total",       "Total")
     Row("pickpockets", "Pickpockets")
-    Row("coffers",     "Coffers opened")
-    Row("since",       "Tracking since")
-
-    local hint = Label(page, "Lifetime totals only count Blackrock Depths. Settings are in Options > AddOns > Thick as Thieves > BRD Buddy.", 16, y - 10, UI.FONT_HINT)
-    hint:SetWidth(PAGE_W - 32)
+    Row("coffers",     "Coffers Opened")
+    Row("since",       "Tracking Since")
+    return y
 end
 
 local function UpdateLifetimePage()
@@ -1270,61 +1286,31 @@ function RetireLegacy()
 end
 
 ---------------------------------------------------------------------------
--- BRD Buddy window: Coffers | BRD Runs | Lifetime, with a button back to the
--- main Thick as Thieves window. The main window gets a BRD Buddy tab with a
--- quick summary and an Open BRD Buddy button.
+-- Registration: BRD Buddy is one scrolling tab in the main window.
 ---------------------------------------------------------------------------
 local ICON = (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(PICK_POCKET))
     or "Interface\\Icons\\INV_Misc_Bag_11"
 
-buddyWindow = UI.NewTabWindow({
-    name = "ThickAsThievesBRDBuddyWindow",
-    title = MODULE,
-    eyebrow = TAT.name,
-    state = function()
-        DB.window = DB.window or { pos = { "CENTER", "CENTER", 30, 20 } }
-        return DB.window
-    end,
-    back = { text = TAT.name, onClick = function() TAT.OpenWindow("brdbuddy") end },
-    settings = function() TAT.OpenSettings("brdbuddy") end,
-    tabs = function()
-        return {
-            { key = "coffers",  title = "Coffers",  build = BuildCoffersPage,  update = UpdateCoffersPage },
-            { key = "runs",     title = "BRD Runs", build = BuildRunsPage,     update = UpdateRunsPage },
-            { key = "lifetime", title = "Lifetime", build = BuildLifetimePage, update = UpdateLifetimePage },
-        }
-    end,
-})
 
 -- Summary tab in the main window
 local sumCells = {}
 
-local function BuildSummaryPage(page)
+local function BuildSummaryPage(page, y)
     local RIGHT = PAGE_W - 12
-    local y
     local function Row(key, label)
         Label(page, label, 16, y)
         sumCells[key] = Value(page, RIGHT, y)
         y = y - ROW
     end
-    y = Header(page, "This session", -10)
+    y = Header(page, "This Session", y)
     Row("total", "Total")
-    Row("gph",   "Gold per hour")
-    Row("time",  "Time tracked")
-    y = Header(page, "Current run", y - 6)
+    Row("gph",   "Gold per Hour")
+    Row("time",  "Time Tracked")
+    y = Header(page, "Current Run", y - 6)
     Row("inst",    "Instance")
     Row("runGold", "Gold")
-    Row("runTime", "Time inside")
-    y = Header(page, "Break-even key price (best price)", y - 6)
-    Row("relic", "Relic Coffer")
-    Row("dark",  "Dark Coffer")
-    y = Header(page, "Lifetime (Blackrock Depths)", y - 6)
-    Row("life", "Total")
-    local open = UI.Button(page, "Open BRD Buddy", 160, function()
-        TAT.mainWindow:Hide()
-        OpenWindow("coffers")
-    end, "Coffer averages, BRD runs and lifetime totals in their own window.", true)
-    open:SetPoint("TOPLEFT", 16, y - 12)
+    Row("runTime", "Time Inside")
+    return y
 end
 
 local function UpdateSummaryPage()
@@ -1332,17 +1318,44 @@ local function UpdateSummaryPage()
     local total = DB.raw + DB.vendor + DB.ah
     sumCells.total:SetText(Money(total))
     sumCells.gph:SetText(elapsed >= GPH_MIN and Money(total / elapsed * 3600) or NONE)
-    sumCells.time:SetText(Clock(elapsed) .. (DB.running and "" or "  |cff999999(paused)|r"))
+    sumCells.time:SetText(Clock(elapsed) .. (DB.running and "" or "  |cff9c8f74(paused)|r"))
     local r = DB.inst
     sumCells.inst:SetText(r.name or NONE)
     sumCells.runGold:SetText(r.name and Money(r.gold) or NONE)
     sumCells.runTime:SetText(r.name and Hours(RunTime(r)) or NONE)
-    for key, kind in pairs({ relic = "Relic Coffer", dark = "Dark Coffer" }) do
-        local st = CofferStats(kind)
-        sumCells[key]:SetText(st.n > 0
-            and (Money(st.perAH or st.perVendor) .. ("  |cff999999%d opened|r"):format(st.n)) or NONE)
+end
+
+-- The BRD Buddy tab: everything on one page that scrolls, in this order:
+-- session, current run, coffers, runs, lifetime. sectionAt remembers where
+-- each part starts so commands like /brdb runs can scroll to it.
+local buddyPage
+local sectionAt = {}
+local function BuildBuddyTab(page)
+    buddyPage = UI.ScrollPage(page)
+    local y = BuildSummaryPage(buddyPage, -10)
+    sectionAt.coffers = -(y - 6)
+    y = BuildCoffersPage(buddyPage, y - 6)
+    sectionAt.runs = -(y - 6)
+    y = BuildRunsPage(buddyPage, y - 6)
+    sectionAt.lifetime = -(y - 6)
+    BuildLifetimePage(buddyPage, y - 6)
+end
+
+ScrollToSection = function(section)
+    if not buddyPage then return end
+    UI.ScrollRefresh(buddyPage)
+    buddyPage.ScrollTo(section and sectionAt[section] or 0)
+end
+
+local function UpdateBuddyTab()
+    UpdateSummaryPage()
+    UpdateCoffersPage()
+    UpdateRunsPage()
+    UpdateLifetimePage()
+    if buddyPage then
+        UI.LayoutCards(buddyPage:GetParent():GetParent())     -- the tab's page holds the cards
+        UI.ScrollRefresh(buddyPage)
     end
-    sumCells.life:SetText(Money(DB.life.coin + DB.life.vendor + DB.life.ah))
 end
 
 ---------------------------------------------------------------------------
@@ -1440,6 +1453,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
 
     elseif event == "AUCTION_HOUSE_SHOW" then
         atAuctionHouse = true
+        C_Timer.After(0, ShowScanButton)              -- once the game has built the AH window
 
     elseif event == "AUCTION_HOUSE_CLOSED" then
         atAuctionHouse = false
@@ -1575,7 +1589,7 @@ local COMMANDS = {
     Cmd("gold",           "/tat gold",               "Reset the banner (runs and lifetime totals are kept)"),
     Cmd("show",           "/tat show, /tat hide (or /brdb show, /brdb hide)", "Show or hide the banner"),
     Cmd("hide"),
-    Cmd("buddy",          "/tat buddy",              "Open or close the BRD Buddy window"),
+    Cmd("buddy",          "/tat buddy",              "Open or close the BRD Buddy tab"),
     Cmd("coffer",         "/tat coffer, /tat runs, /tat lifetime", "Open BRD Buddy on that tab"),
     Cmd("runs"),
     Cmd("lifetime"),
@@ -1595,32 +1609,51 @@ local COMMANDS = {
 ---------------------------------------------------------------------------
 -- Register with the suite
 ---------------------------------------------------------------------------
+-- The suite's Status tab: this session's gold, and starting or pausing it.
+local function StatusCard()
+    if not DB then return nil end
+    local elapsed = Elapsed()
+    local total = DB.raw + DB.vendor + DB.ah
+    local r = DB.inst
+    local rows = {
+        { label = "Gold per Hour", value = elapsed >= GPH_MIN and Money(total / elapsed * 3600) or NONE },
+        r.name and { label = "Current Run", value = Hours(RunTime(r)) }
+            or { label = "Time Tracked", value = TAT.Clock(elapsed) },
+    }
+    return {
+        title = MODULE, order = 30, half = true,
+        headline = total > 0 and Money(total) or NONE,
+        sub = "This Session" .. (DB.running and "" or "  ·  Paused"),
+        rows = rows,
+        button = { text = DB.running and "Pause Tracking" or "Start Tracking", onClick = ToggleGPH },
+    }
+end
+
+local function StatusActions()
+    if not CanSearchAH() then return nil end
+    return { { text = "Scan Coffer Prices", onClick = ScanCofferPrices, enabled = atAuctionHouse,
+               tooltip = atAuctionHouse and "Searches the Auction House for every item your coffers have dropped."
+                   or "Open the Auction House to scan." } }
+end
+
 TAT.RegisterModule("brdbuddy", {
+    status = StatusCard,
+    actions = StatusActions,
     title = MODULE,
     order = 10,
     icon = ICON,
     description = "Pickpocket marks, gold per hour, and Blackrock Depths coffer and run stats.",
     tabs = {
-        { key = "brdbuddy", title = MODULE, build = BuildSummaryPage, update = UpdateSummaryPage },
+        { key = "brdbuddy", title = MODULE, build = BuildBuddyTab, update = UpdateBuddyTab, scroll = true },
     },
     settings = SETTINGS,
-    -- extra items on the Options page under the checkboxes
-    buildSettings = function(panel, y)
-        local scan = ScanButton(panel)
-        scan:SetPoint("TOPLEFT", 20, y - 10)
-        local hint = panel:CreateFontString(nil, "ARTWORK", UI.FONT_HINT)
-        hint:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -12)
-        hint:SetWidth(520)
-        hint:SetJustifyH("LEFT")
-        hint:SetText("Saved data can only be cleared with commands. Type /tat help to see them.")
-    end,
     commands = COMMANDS,
     minimapTooltip = function(tt)
         local elapsed = Elapsed()
         local total = DB.raw + DB.vendor + DB.ah
         tt:AddLine(MODULE .. (DB.running and "" or "  |cff999999(paused)|r"), 1, 0.96, 0.41)
-        tt:AddDoubleLine("Session total", Money(total), 1, 1, 1, 1, 1, 1)
-        tt:AddDoubleLine("Gold per hour", elapsed >= GPH_MIN and Money(total / elapsed * 3600) or NONE,
+        tt:AddDoubleLine("Session Total", Money(total), 1, 1, 1, 1, 1, 1)
+        tt:AddDoubleLine("Gold per Hour", elapsed >= GPH_MIN and Money(total / elapsed * 3600) or NONE,
             1, 1, 1, 1, 1, 1)
     end,
 })

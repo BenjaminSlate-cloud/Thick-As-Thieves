@@ -50,3 +50,101 @@ Manager. Their earlier prompts are in their own repositories.
 24. The poison module seems to think having sharpening stones on your weapons are poisons. Is there a way to fix that?
 
 25. Can you double check everything and try to find any edge-case bugs like that?
+
+26. Is it possible to create a WoW forever combat addon that tracks your Rupture, Garrote, SnD and other buffs/procs (Venom, Crusader, Felstriker) and when they're up/time remaining. Also include a customizable energy bar that can dynamically change colors depending on the amount of energy left (determined by the user). Use the same visual style as the Thick as Thieves project
+
+27. I'd like to change the visuals to match the ingame CDM more. When building this is it possible to just provide the module instead of the entire suite?
+
+28. I'll show you an example of how I'd like it to look. I prefer the icons used for the timers and the minimalist look.
+
+29. Is it possible to just hook this functionality into the CDM and Resource Trackers used by blizz itself? I'd like the energy bar customization options with the colors but dont really like a separate window used for all of this
+
+30. Two things. There needs to be some sort of test button to see where the icons sit, and also some ability to move them around. Additionally, the text in the settings menu is definitely not formatted correctly so we need to clean that up. I'd also like to try and remove or minimize all the helper text such as the attached. A lot of the addons visuals (especially the menus) scream "Addon" and not "actual" part of the game. Is that something we can work on
+
+31. I like the dark mode look and yellow accents, everything else just looks very "digital" and not immersive. Thats the direction I'd like to move it in
+
+32. This is slightly better, we need to fix the formatting though (the rogue icon in the menus covers a lot of text) Addtionally, I did like the minimlaiist/digital view for the BRDB banner specifically
+
+33. Also I cant right click frames anymore, something is breaking that
+
+34. Id like to add some internal logic to the energy bar colors. To explain, in Forever it is imperative that I cast Shank as soon as it's off coolodown, but I don't want to overcap energy. Additionally, it's important to pool my energy levels to make sure that I can cast my other abilities when theyre needed (aka rupture before it drops, garrote before it drops, deathmark on CD). I'd like the bar to change colors to indicate when it's safe to press Shank or another button, while also changing to red when you don't want to dip too low
+
+35. We're mostly going to be Rupturing at 4 points, there's also a talent (spelllid=1329256) that affects both Garrote and Rupture length. We need to check for that. SnD should also be an option to check for, some specs use it (usually at 1-3 combo points). We also need to differentiate between Hemo and Sinister Strike, so the logic for pooling should automatically adjust depending on whether you heave Hemo learned or not (and whether you have spellid=13732 talented
+
+36. Okay can we also clean up all the empty space in the settings menu. It's a little amateur to have all this blank space everywhere and it's inconsistent between the pages of the menu
+
+37. Do not make the tabs variable in size, one size for all windows makes sense. It's just the formatting of the empty space isnt consistent
+
+38. Is everything in this addon optimized to reduce overhead and to make sure it doesnt affect performance?
+
+39. I need the shank and death mark logic to account for both the GCD and whether it will come up within the next GCD
+
+40. It doesn't seem to be tracking Crusader procs correctly either. Also there can be two instances of crusader active at a time. i'd like the icon to color shift green when it has two instances of crusader active
+
+41. The shank logic needs to account for energy gain, I dont want using Shank to overcap me on energy
+
+42. I would like the addon to automatically account for things such as Boot Knife or Flash of Steel. Also we can probably fix the formatting of the Combat tab in the menu to make it more readable. A lot of the clickables are kind of close and messy
+
+43. Does the smart coloring and Energy bar coloring overlap in utility? Seems like it to me
+
+44. Yes
+
+45. We also lost the settings button from the main thick as thieves menu. Can a gear icon be added in the same spot as before
+
+46. We can't use the scan coffer prices button because opening settings closes the AH menu. That button needs to be somewhere else. Additionally, lets do a pass on all the text in the menus to capitalize words where they make sense. The spacing in the attached picture is also hard to read. It looks messy and not clean
+
+47. Can we also not use british english spelling from now on? American english please
+
+48. 2 things. The overview page seems kind of useless, is there something better we can use that opening page for? 2. the whole look of the addon feels amateurish, do you think there's some balance between immersive game setting look, but the more stylized old visuals we used
+
+49. Do the mockup first
+
+50. I like this, lets build it for the whole suite
+
+51. The stats window does not open here ar ethe errors (BRDBuddy.lua:1013 cofferNote nil; UI.lua:1030 page nil; Frame:CreateLine(): Couldn't find inherited node "-3"; Combat.lua:1251 smartGroup nil)
+
+52. Id also like to fix the smart coloring on the energy bar a little. Right now it can hit a spot where it flashes between colors if its right on the edge, can we build some leeway in there so that it seems more consistent
+
+53. The brd buddy menu is too large, and theres some visual mismatches in the visuals between the menu frames and whats on the inside of the frame
+
+54. Can we change the shape of the frames to sort of look like a book/journal in shape?
+
+55. Option A
+
+56. I think the "book tabs" are too pronounced, non-uniform, and in game theyre just rectangles. Theres also empty blank space being used on the bottom of each window
+
+57. I think the font is a little too "digital" looking. Is there something more inline with the rest of the style?
+
+58. The tick boxes in the addon settings also seem to be arbitrary and reset/dont match the actual settings
+
+59. What is your opinion of the overall suite, including visual style and utilityt
+
+60. I've done ingame testing and nothing throws errors and seems to work consistently. I'd like to see this new visual style moving towards the "old notebook" design
+
+61. Build it
+
+62. It still has a tendency to flicker between different colors for the energy bar
+
+63. we can also change the brd buddy color/font to match new new style
+
+64. I think the status window is still too tall. It should only be as tall as the longest page, and everything else should match that height
+
+65. I've actually found a bug where the window slowly gets taller the longer you keep it open
+
+66. Is it possible to add the BRD buddy stats into the BRD Buddy page of the stats screen (maybe with a scroll bar, keeping the current height) and just removing that window altogether. Reduces the amount of windows the addon generates
+
+67. Okay everything is starting to look good and come together. Can we do an optimization pass and check for any low hanging fruit errors I might have missed
+
+68. I think we need some icons on the Consumables tab, stuff next to Poisons/Oils/Etc to make it more visually interesting.  Same with icons for the Extra Icons section in the Combat tab
+
+69. Venom should always use the icon for spellid=1329328
+
+70. Felstriker doesnt seem to be tracked, is it even possible? If its not we should just remove that functionallity
+
+71. Do we think this is in  aplace to commit?
+
+72. Turning off energy color in combat throws a lot of errors (BuilderSpenderFrame.lua:39 secret newValue, tainted by ThickAsThieves_Combat; plus Campfire, CraftersJournal, BRDBuddy cofferNote, UI.lua:1030)
+
+73. Okay that seemed to have fixed it. Any other edge case errors like that you can detect
+
+74. Okay I've tested the rest of the features. Do you think its ready to commit? (Answer: Main as a release; released as 1.3)
