@@ -71,7 +71,7 @@ parchment labels and warm white values in Friz Quadrata, and small leather butto
 - **Pickpocket marks:** a small gold-rimmed mark above mobs you've pickpocketed, its gold face sweeping round as the 8 minutes until their pockets refill run out. Marks
   stay with the mob when it leaves the screen, in dungeons too. Inside dungeons the game hides
   mob IDs from addons, so the game itself is asked to match each nameplate to the mobs you've
-  picked (an idea from Pickpocket Companion by Titobenzo).
+  picked.
 - **BRD Buddy tab** in the main window (`/tat buddy`, or click the banner): everything on one
   page that scrolls: this session, the current run, **coffer** averages and break-even key
   prices (Relic and Dark Coffer), **BRD runs** (averages per run, best and recent runs) and
