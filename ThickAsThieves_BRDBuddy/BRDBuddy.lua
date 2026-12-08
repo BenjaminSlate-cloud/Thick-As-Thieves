@@ -11,6 +11,7 @@ local UI          = TAT.UI
 local MODULE      = "BRD Buddy"
 local PICK_POCKET = 921          -- Pick Pocket spell ID (name is also checked, see below)
 local RESET_TIME  = 8 * 60       -- seconds until a mob can be picked again
+local MAX_KEPT    = 60           -- marks followed across nameplates where the game hides mob IDs
 local SIZE        = 14           -- nameplate circle size in pixels
 local GPH_REFRESH = 1            -- seconds between banner refreshes while tracking runs
 local GPH_MIN     = 60           -- seconds of tracked time before GPH is shown
@@ -24,11 +25,12 @@ local picked  = {}               -- [guid]  = expiry (survives the plate scrolli
 local direct  = {}               -- [plate] = expiry (fallback if the game hides the GUID)
 local plates  = {}               -- [nameplate unit] = guid or false (visible plates only)
 local markers = {}               -- [plate] = marker frame
-local hidden  = {}               -- { {secretGUID, expiry}, ... } when the game hides mob IDs
-local UnitTokenFromGUID = UnitTokenFromGUID
+local kept    = {}               -- { guid = plain, exp, kind }: marks kept where nameplate IDs are hidden
 
+-- A readable ID (hidden values are checked first: even a truth test on one errors).
 local function ValidGUID(guid)
-    return guid and not issecret(guid)
+    if issecret(guid) then return false end
+    return guid ~= nil
 end
 
 local function Debug(...) TAT.Debug(MODULE, ...) end
@@ -49,22 +51,66 @@ end
 ---------------------------------------------------------------------------
 -- Nameplate markers
 ---------------------------------------------------------------------------
+-- The circle counts down: the yellow is the game's own cooldown sweep, a
+-- pie of the time left that shrinks round a faint dark disc until the mob's
+-- pockets refill and the mark goes. The game draws it: no addon work per
+-- frame. If the sweep can't be made, the circle stays plain yellow.
+-- Two small textures of our own (Media): the rim, and a plain round disc for
+-- the face and the sweep. Drawing from them needs no masks, which keeps
+-- each mark to two textures and the sweep.
+local MEDIA = "Interface\\AddOns\\ThickAsThieves_BRDBuddy\\Media\\"
+local RING_TEX, DISC_TEX = MEDIA .. "mark-ring", MEDIA .. "mark-disc"
+local function AddTimer(frame, disc)
+    local ok = pcall(function()
+        local cd = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
+        cd:SetAllPoints()
+        cd:SetSwipeTexture(DISC_TEX)
+        cd:SetSwipeColor(1, 0.82, 0, 1)          -- bright gold: the time left
+        if cd.SetDrawEdge then cd:SetDrawEdge(false) end
+        if cd.SetDrawBling then cd:SetDrawBling(false) end
+        if cd.SetHideCountdownNumbers then cd:SetHideCountdownNumbers(true) end
+        frame.timer = cd
+    end)
+    -- the face under it turns dark leather, so the shape still shows as the gold runs out
+    if ok and frame.timer then disc:SetVertexColor(0x1b / 255, 0x17 / 255, 0x12 / 255, 0.9) end
+end
+
+-- The mark, in the suite's notebook style: a black outline, a bronze rim
+-- and a dark leather disc, with the time left swept round in bright gold.
+-- Gold on dark inside a black edge stays easy to spot over any background.
+local MARK = SIZE + 4                            -- with its rim
+-- Draws the mark into `frame` (MARK x MARK): rim, face, sweep.
+local function DrawMark(frame)
+    local ring = frame:CreateTexture(nil, "ARTWORK", nil, 1)
+    ring:SetAllPoints()
+    ring:SetTexture(RING_TEX)
+    local face = frame:CreateTexture(nil, "ARTWORK", nil, 2)  -- gold until the sweep takes over
+    face:SetPoint("TOPLEFT", 3, -3)
+    face:SetPoint("BOTTOMRIGHT", -3, 3)
+    face:SetTexture(DISC_TEX)
+    face:SetVertexColor(1, 0.82, 0)
+    local holder = CreateFrame("Frame", nil, frame)          -- the sweep sits inside the rim
+    holder:SetPoint("TOPLEFT", 3, -3)
+    holder:SetPoint("BOTTOMRIGHT", -3, 3)
+    AddTimer(holder, face)
+    frame.timer = holder.timer
+end
+
+local function SetTimer(frame, exp)
+    if not frame.timer or frame.timerExp == exp then return end
+    frame.timerExp = exp
+    pcall(frame.timer.SetCooldown, frame.timer, exp - RESET_TIME, RESET_TIME)
+end
+
 local function GetMarker(plate)
     local m = markers[plate]
     if not m then
         -- own child frame, drawn well above the nameplate's own frames
         m = CreateFrame("Frame", nil, plate)
-        m:SetSize(SIZE, SIZE)
+        m:SetSize(MARK, MARK)
         m:SetPoint("BOTTOM", plate, "TOP", 0, 2)
         m:SetFrameLevel(plate:GetFrameLevel() + 50)
-        local tex = m:CreateTexture(nil, "OVERLAY")
-        tex:SetAllPoints()
-        tex:SetColorTexture(1, 0.96, 0.41, 1) -- rogue yellow
-        local mask = m:CreateMaskTexture()
-        mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask",
-            "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetAllPoints(tex)
-        tex:AddMaskTexture(mask)
+        DrawMark(m)
         markers[plate] = m
     end
     return m
@@ -74,9 +120,11 @@ local function Refresh(unit)
     local plate = GetNamePlateForUnit(unit)
     if not plate then return end
     local now, guid = GetTime(), plates[unit]
-    local show = (guid and (picked[guid] or 0) > now) or ((direct[plate] or 0) > now)
-    if show and not DB.hideCircles then
-        GetMarker(plate):Show()
+    local exp = math.max(guid and picked[guid] or 0, direct[plate] or 0)
+    if exp > now and not DB.hideCircles then
+        local m = GetMarker(plate)
+        SetTimer(m, exp)
+        m:Show()
     elseif markers[plate] then
         markers[plate]:Hide()
     end
@@ -93,8 +141,6 @@ local function MarkTarget(reason)
     local plate = GetNamePlateForUnit("target")
     if ValidGUID(guid) then
         picked[guid] = exp
-    elseif guid then
-        hidden[#hidden + 1] = { guid, exp }   -- can't be a table key; kept to hand back to the game
     end
     if plate then direct[plate] = exp end
     Debug(("marked target (%s) guid=%s plate=%s"):format(reason,
@@ -109,37 +155,223 @@ local function MarkTarget(reason)
     end)
 end
 
--- When IDs are hidden: ask the game which unit each remembered mob is now.
--- Only runs when a nameplate appears and only over unexpired marks (usually a handful).
-local function SameUnit(tok, unit)
-    if tok == unit then return true end
-    local ok, same = pcall(UnitIsUnit, tok, unit)
-    return ok and not issecret(same) and same == true
+---------------------------------------------------------------------------
+-- Kept marks, for dungeons, where the game hides each nameplate's mob ID.
+--
+-- The pickpocket's loot window names the mob it came from by its real ID,
+-- which an addon can read. A nameplate's ID stays hidden, and an addon may
+-- hand a hidden value to the game but never look at it. So the addon never
+-- learns which nameplate is the picked mob; the game shows the circle where
+-- it belongs:
+--   For each kept mark, each such nameplate gets a cell. The game compares
+--   the nameplate's hidden ID with the mark's ID (C_Intl.CompareStrings),
+--   giving a hidden -1, 0 or 1, and two status bars take those values:
+--     bar 1 (range -1..0) is full unless the nameplate's ID sorts first;
+--     bar 2 fills bar 1's filled part, full unless the mark's ID sorts first.
+--   The circle sits in the right half of the cell, inside a frame clipped
+--   to bar 2's fill, so it only shows when both are full: the same mob.
+-- Cost: one cell per nameplate and kept mark. It's kept down by following
+-- only unexpired marks (at most MAX_KEPT), only on nameplates of the same
+-- level and rank as the picked mob, and by working through nameplates that
+-- appear together a few per frame. Cells are reused with their nameplates.
+-- If anything errors, it switches itself off for the session.
+-- The idea (comparing hidden IDs through the game into status bars) comes
+-- from Pickpocket Companion by Titobenzo; this is its own implementation.
+---------------------------------------------------------------------------
+local keepOn = true
+local keptTicker
+local openPlates = {}            -- [plate] = unit, nameplates whose mob ID is hidden
+local cellsOf = {}               -- [plate] = { used = { [entry] = cell }, spare = { cell, ... } }
+local queue, queued = {}, false  -- nameplates waiting for their cells
+local plateKind = {}             -- [plate] = level and rank of its mob, when readable
+
+local function CanKeep()
+    return keepOn and C_Intl and C_Intl.CompareStrings and issecretvalue and true or false
 end
 
-local function MatchHidden(unit)
-    if #hidden == 0 or not UnitTokenFromGUID then return end
-    local plate = GetNamePlateForUnit(unit)
-    if not plate then return end
+-- "52:elite": a unit's level and rank, or nil if the game hides them.
+local function KindOf(unit)
+    local level = UnitLevel and UnitLevel(unit)
+    if issecret(level) or type(level) ~= "number" then return nil end
+    local rank = UnitClassification and UnitClassification(unit)
+    if issecret(rank) or type(rank) ~= "string" then rank = "" end
+    return level .. ":" .. rank
+end
+
+local function MakeCell(plate)
+    local c = {}
+    c.spot = CreateFrame("Frame", nil, plate)
+    c.spot:SetSize(MARK * 2, MARK)
+    c.spot:SetPoint("BOTTOMRIGHT", plate, "TOP", MARK / 2, 2)    -- its right half is where the mark goes
+    c.spot:SetFrameLevel(plate:GetFrameLevel() + 50)
+    local function Bar(parent)
+        local bar = CreateFrame("StatusBar", nil, parent)
+        bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8")
+        bar:SetStatusBarColor(1, 1, 1, 0)
+        bar:SetMinMaxValues(-1.01, 0)
+        bar:SetValue(-1.01)
+        return bar
+    end
+    c.first = Bar(c.spot)
+    c.first:SetAllPoints(c.spot)
+    c.second = Bar(c.first)
+    c.second:SetAllPoints(c.first:GetStatusBarTexture())
+    c.clip = CreateFrame("Frame", nil, c.spot)
+    c.clip:SetAllPoints(c.second:GetStatusBarTexture())
+    c.clip:SetClipsChildren(true)
+    c.clip:SetFrameLevel(c.spot:GetFrameLevel() + 2)
+    local dot = CreateFrame("Frame", nil, c.clip)
+    dot:SetSize(MARK, MARK)
+    dot:SetPoint("RIGHT", c.spot, "RIGHT")
+    DrawMark(dot)
+    c.dot = dot
+    c.spot:Hide()
+    return c
+end
+
+local liveCells, MAX_CELLS = 0, 600              -- a hard ceiling on cells in use at once
+local function CellFor(plate, e)
+    local set = cellsOf[plate]
+    if not set then
+        set = { used = {}, spare = {} }
+        cellsOf[plate] = set
+    end
+    local c = set.used[e]
+    if c then return c end
+    if liveCells >= MAX_CELLS then return nil end
+    c = table.remove(set.spare) or MakeCell(plate)
+    set.used[e] = c
+    liveCells = liveCells + 1
+    return c
+end
+
+local function FreeCell(plate, e)
+    local set = cellsOf[plate]
+    local c = set and set.used[e]
+    if not c then return end
+    c.spot:Hide()
+    set.used[e] = nil
+    set.spare[#set.spare + 1] = c
+    liveCells = liveCells - 1
+end
+
+local function KeepOff(why)
+    keepOn = false
+    for plate, set in pairs(cellsOf) do
+        for e in pairs(set.used) do FreeCell(plate, e) end
+    end
+    Debug("kept marks off: " .. tostring(why))
+end
+
+-- One kept mark on one nameplate: the game decides whether its circle shows.
+local function Place(plate, unit, e)
+    if e.kind and plateKind[plate] and e.kind ~= plateKind[plate] then
+        FreeCell(plate, e)                       -- a different kind of mob: can't be this one
+        return
+    end
+    local id = UnitGUID(unit)
+    local strength = (Enum and Enum.CollationStrength and Enum.CollationStrength.Identical) or 4
+    local c = CellFor(plate, e)
+    if not c then return end                     -- at the ceiling: newer marks wait for room
+    c.first:SetValue(C_Intl.CompareStrings(id, e.guid, strength))
+    c.second:SetValue(C_Intl.CompareStrings(e.guid, id, strength))
+    SetTimer(c.dot, e.exp)
+    c.spot:SetShown(not DB.hideCircles)
+end
+
+local function Fill(plate, unit)
     local now = GetTime()
-    for i = #hidden, 1, -1 do
-        local e = hidden[i]
-        if e[2] <= now then
-            table.remove(hidden, i)
-        else
-            local ok, tok = pcall(UnitTokenFromGUID, e[1])
-            if ok and tok and not issecret(tok) and SameUnit(tok, unit) then
-                direct[plate] = e[2]
-                GetMarker(plate):Show()
-                Debug("re-found hidden-ID mob on", unit)
-                return
-            end
+    for _, e in ipairs(kept) do
+        if e.exp > now then
+            local ok, err = pcall(Place, plate, unit, e)
+            if not ok then KeepOff(err) return end
         end
     end
 end
 
+-- Nameplates that appeared, a few per frame (a camera turn in a busy room
+-- can bring twenty at once); one gone before its turn costs nothing.
+local drain = CreateFrame("Frame")
+drain:Hide()
+drain:SetScript("OnUpdate", function(self)
+    local n = 0
+    for plate, unit in pairs(queue) do
+        queue[plate] = nil
+        if openPlates[plate] == unit then Fill(plate, unit) end
+        n = n + 1
+        if n >= 4 then return end
+    end
+    queued = false
+    self:Hide()
+end)
+
+local function PlateShown(unit, plate)
+    if not CanKeep() then return end
+    -- only mobs you could have picked: friendly nameplates get nothing
+    local hostile = UnitCanAttack("player", unit)
+    if not issecret(hostile) and not hostile then return end
+    openPlates[plate] = unit                     -- remembered even with no marks yet, for the first one
+    plateKind[plate] = KindOf(unit)
+    if #kept == 0 then return end
+    queue[plate] = unit
+    if not queued then queued = true; drain:Show() end
+end
+
+local function PlateGone(plate)
+    openPlates[plate], plateKind[plate], queue[plate] = nil, nil, nil
+    local set = cellsOf[plate]
+    if set then
+        for e in pairs(set.used) do FreeCell(plate, e) end
+    end
+end
+
+local function DropExpired()
+    local now = GetTime()
+    for i = #kept, 1, -1 do
+        local e = kept[i]
+        if e.exp <= now then
+            for plate in pairs(cellsOf) do FreeCell(plate, e) end
+            table.remove(kept, i)
+        end
+    end
+end
+
+-- A pickpocket's loot window named the mob: keep its mark by that ID.
+local function Keep(guid, kind)
+    if not CanKeep() then return end
+    local now = GetTime()
+    DropExpired()
+    for _, e in ipairs(kept) do
+        if e.guid == guid then e.exp = now + RESET_TIME; return end
+    end
+    local e = { guid = guid, exp = now + RESET_TIME, kind = kind }
+    kept[#kept + 1] = e
+    if #kept > MAX_KEPT then
+        local old = table.remove(kept, 1)
+        for plate in pairs(cellsOf) do FreeCell(plate, old) end
+    end
+    for plate, unit in pairs(openPlates) do
+        local ok, err = pcall(Place, plate, unit, e)
+        if not ok then KeepOff(err) return end
+    end
+    if not keptTicker then
+        keptTicker = C_Timer.NewTicker(15, function()
+            DropExpired()
+            if #kept == 0 and keptTicker then keptTicker:Cancel(); keptTicker = nil end
+        end)
+    end
+end
+
+local function ClearKept()
+    for _, e in ipairs(kept) do
+        for plate in pairs(cellsOf) do FreeCell(plate, e) end
+    end
+    wipe(kept)
+end
+
 local function ResetMarks(quiet)
-    wipe(picked); wipe(direct); wipe(hidden)
+    wipe(picked); wipe(direct)
+    ClearKept()
     RefreshAll()
     if not quiet then Msg("Pickpocket marks cleared.") end
 end
@@ -852,6 +1084,9 @@ local function SetBanner(show)
     if banner then banner:SetShown(show) end
 end
 
+-- the suite's minimap button: right-click shows or hides the banner
+TAT.ToggleBanner = function() if DB then SetBanner(not DB.showBanner) end end
+
 ---------------------------------------------------------------------------
 -- "Scan coffer item prices": asks Auctionator to search the AH for every item
 -- your coffers have dropped. Searches only work with the AH open, and other
@@ -1380,7 +1615,10 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         guid = ValidGUID(guid) and guid or false
         plates[a1] = guid
         Refresh(a1)
-        if not guid then MatchHidden(a1) end
+        if not guid then
+            local plate = GetNamePlateForUnit(a1)
+            if plate then PlateShown(a1, plate) end
+        end
 
     elseif event == "NAME_PLATE_UNIT_REMOVED" then
         plates[a1] = nil
@@ -1388,6 +1626,7 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         if plate then
             direct[plate] = nil               -- plate frames get reused for other mobs
             if markers[plate] then markers[plate]:Hide() end
+            PlateGone(plate)
         end
 
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -1426,6 +1665,11 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
         if IsStealthed() and UnitExists("target") and not UnitIsDead("target")
            and UnitCanAttack("player", "target") then
             MarkTarget("loot")
+            -- where the target's ID is hidden, the loot names the mob: keep its mark
+            if not ValidGUID(UnitGUID("target")) and GetLootSourceInfo then
+                local src = GetLootSourceInfo(1)
+                if ValidGUID(src) then Keep(src, KindOf("target")) end
+            end
         end
 
     elseif event == "UI_ERROR_MESSAGE" then

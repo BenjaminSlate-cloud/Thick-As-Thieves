@@ -51,7 +51,7 @@ parchment labels and warm white values in Friz Quadrata, and small leather butto
 
 ## Using it
 
-- **Minimap button:** click to open the stats window, right-click for settings, drag to move.
+- **Minimap button:** click to open the stats window, right-click to show or hide the BRD Buddy banner (or open settings when BRD Buddy is off), drag to move. The gear in the window opens settings.
   The suite also appears in the game's AddOns button next to the minimap.
 - **Stats window** (`/tat`): a Status tab with your rogue at a glance (each weapon's poison
   and time left, food and stones, this session's gold, reagents and lockpicking, and quick
@@ -68,7 +68,10 @@ parchment labels and warm white values in Friz Quadrata, and small leather butto
   you earn.
 - **Sellables:** each looted item counts at whichever pays more: its AH price after the 5%
   cut (Auctionator or TSM) or its vendor price.
-- **Pickpocket marks:** a gold circle above mobs you've pickpocketed in the last 8 minutes.
+- **Pickpocket marks:** a small gold-rimmed mark above mobs you've pickpocketed, its gold face sweeping round as the 8 minutes until their pockets refill run out. Marks
+  stay with the mob when it leaves the screen, in dungeons too. Inside dungeons the game hides
+  mob IDs from addons, so the game itself is asked to match each nameplate to the mobs you've
+  picked (an idea from Pickpocket Companion by Titobenzo).
 - **BRD Buddy tab** in the main window (`/tat buddy`, or click the banner): everything on one
   page that scrolls: this session, the current run, **coffer** averages and break-even key
   prices (Relic and Dark Coffer), **BRD runs** (averages per run, best and recent runs) and

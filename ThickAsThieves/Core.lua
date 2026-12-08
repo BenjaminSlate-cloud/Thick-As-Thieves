@@ -25,6 +25,12 @@ local function Accent(text) return "|cff" .. TAT.hex .. text .. "|r" end
 TAT.Accent = Accent
 
 -- Chat message: "Thick as Thieves: text" or "Pickpocket: text" for a module.
+-- Right-clicking the minimap or AddOns-list button: shows or hides the BRD
+-- Buddy banner (set by that module when it's loaded), otherwise opens settings.
+function TAT.RightClick()
+    if TAT.ToggleBanner then TAT.ToggleBanner() else TAT.OpenSettings() end
+end
+
 function TAT.Msg(text, source)
     print(Accent((source or TAT.name) .. ":") .. " " .. text)
 end
@@ -298,5 +304,5 @@ end)
 
 -- The game's AddOns button next to the minimap (## AddonCompartmentFunc).
 function ThickAsThieves_OnAddonCompartmentClick(_, button)
-    if button == "RightButton" then TAT.OpenSettings() else TAT.OpenWindow() end
+    if button == "RightButton" then TAT.RightClick() else TAT.OpenWindow() end
 end

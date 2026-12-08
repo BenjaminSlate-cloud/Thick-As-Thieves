@@ -1944,7 +1944,7 @@ function TAT.CreateMinimapButton()
     border:SetPoint("TOPLEFT")
 
     btn:SetScript("OnClick", function(_, button)
-        if button == "RightButton" then TAT.OpenSettings() else TAT.OpenWindow() end
+        if button == "RightButton" then TAT.RightClick() else TAT.OpenWindow() end
     end)
     btn:SetScript("OnDragStart", function(self)
         self:SetScript("OnUpdate", function()
@@ -1967,7 +1967,8 @@ function TAT.CreateMinimapButton()
         end
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click to open the stats window", 1, 1, 1)
-        GameTooltip:AddLine("Right-click to open settings", 1, 1, 1)
+        GameTooltip:AddLine(TAT.ToggleBanner and "Right-click to show or hide the BRD Buddy banner"
+            or "Right-click to open settings", 1, 1, 1)
         GameTooltip:AddLine("Drag to move", 1, 1, 1)
         GameTooltip:Show()
     end)
