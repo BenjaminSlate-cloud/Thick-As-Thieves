@@ -70,12 +70,10 @@ local function NewFont(name, base, color)
     return name
 end
 
--- Fira Sans (SIL Open Font License, see Fonts/FiraSans-OFL.txt), bundled
--- because it stays crisp at small sizes. Falls back to the game's Arial Narrow.
-local FONT_DIR = "Interface\\AddOns\\ThickAsThieves\\Fonts\\"
-local function FlatFont(name, file, size, color)
+-- A font from the game's own files at a given size and color, with a soft
+-- shadow. Falls back to the game's Arial Narrow.
+local function FlatFont(name, path, size, color)
     local f = CreateFont(name)
-    local path = file:find("\\") and file or (FONT_DIR .. file)
     if not f:SetFont(path, size, "") then f:SetFont("Fonts\\ARIALN.TTF", size + 1, "") end
     f:SetTextColor(color[1], color[2], color[3])
     f:SetShadowColor(0, 0, 0, 0.6)
@@ -96,8 +94,6 @@ UI.FONT_BODY    = FlatFont("ThickAsThievesFontBody",    FRIZ, 12, N.text)
 UI.FONT_SMALL   = FlatFont("ThickAsThievesFontSmall",   FRIZ, 11, N.text)
 UI.FONT_HINT    = FlatFont("ThickAsThievesFontHint",    FRIZ, 10, N.muted)
 UI.FONT_BIG     = FlatFont("ThickAsThievesFontBig",     FRIZ, 18, N.text)    -- a card's headline number
-UI.FONT_FLAT_BODY  = FlatFont("ThickAsThievesFontFlatBody",  "FiraSans-Regular.ttf", 14, C.text)
-UI.FONT_FLAT_SMALL = FlatFont("ThickAsThievesFontFlatSmall", "FiraSans-Regular.ttf", 12, C.text)
 
 local function Fill(region, layer, color, alpha, sub)
     local t = region:CreateTexture(nil, layer or "BACKGROUND", nil, sub or 0)
@@ -146,7 +142,7 @@ end
 ---------------------------------------------------------------------------
 -- The flat look ("shadow and steel"), kept for on-screen panels that should
 -- stay minimal, like the BRD Buddy banner: near-black body, steel hairlines,
--- a cut top-right corner, a rogue-yellow blade along the top, Fira Sans.
+-- a cut top-right corner, a rogue-yellow blade along the top. (No longer used by the suite itself.)
 ---------------------------------------------------------------------------
 local CUT, BLADE = 10, 56            -- cut corner size, blade edge length
 

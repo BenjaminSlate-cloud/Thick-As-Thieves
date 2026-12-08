@@ -148,3 +148,11 @@ Manager. Their earlier prompts are in their own repositories.
 73. Okay that seemed to have fixed it. Any other edge case errors like that you can detect
 
 74. Okay I've tested the rest of the features. Do you think its ready to commit? (Answer: Main as a release; released as 1.3)
+
+75. can we update the description (CurseForge description draft)
+
+76. Is 500kb large for an addon?
+
+77. Yes lets do that (remove unused Fira Sans fonts)
+
+78. Okay lets commit this as 13.1 (committed as 1.3.1)
