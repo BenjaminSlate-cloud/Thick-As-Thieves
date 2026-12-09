@@ -151,7 +151,7 @@ function TAT.WeaponEnchants(slotID)
     for i = 2, scanner:NumLines() do
         local fs = _G["ThickAsThievesScanTooltipTextLeft" .. i]
         local text = fs and fs:GetText()
-        if text and TAT.issecret(text) then scanner:Hide(); return nil end
+        if TAT.issecret(text) then scanner:Hide(); return nil end
         if text then
             local r, g, b = fs:GetTextColor()
             local left, name = ParseTime(text)

@@ -107,7 +107,7 @@ local function FoodLeft()
         local name, icon = aura.name, aura.icon
         if not issecret(name) and not issecret(icon) and (name == "Well Fed" or icon == FOOD_ICON) then
             local exp = aura.expirationTime
-            if not exp or issecret(exp) or exp == 0 then return math.huge end
+            if issecret(exp) or not exp or exp == 0 then return math.huge end
             return exp - GetTime()
         end
     end

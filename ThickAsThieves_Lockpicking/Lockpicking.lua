@@ -45,7 +45,7 @@ local function TooltipSaysLocked(tt)
     for i = 2, math.min(tt:NumLines(), 8) do
         local fs = _G[name .. "TextLeft" .. i]
         local text = fs and fs:GetText()
-        if text and not issecret(text) and text == (LOCKED or "Locked") then return true end
+        if not issecret(text) and text and text == (LOCKED or "Locked") then return true end
     end
 end
 

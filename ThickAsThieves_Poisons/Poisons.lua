@@ -8,6 +8,7 @@ local ADDON  = ...
 local TAT    = ThickAsThieves
 local UI     = TAT.UI
 local MODULE = "Poisons"
+local issecret = TAT.issecret
 local isRogue = false
 
 local SLOTS      = { "mh", "oh" }
@@ -1174,6 +1175,9 @@ ev:SetScript("OnEvent", function(self, event, arg1, _, arg3)
             if has and left > pendingLeft[k] + 5 then pending[k], pendingLeft[k] = 0, left end
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_INTERRUPTED" then
+        -- in instances the spell ID can be hidden: it can't be compared, so
+        -- this cast can't be counted toward the craft
+        if issecret(arg1) or issecret(arg3) then return end
         if arg1 ~= "player" or craft.left <= 0 then return end
         if SpellName(arg3) ~= craft.name then return end
         craft.left = (event == "UNIT_SPELLCAST_SUCCEEDED") and craft.left - 1 or 0
