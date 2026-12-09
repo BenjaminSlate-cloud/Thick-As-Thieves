@@ -219,7 +219,7 @@ end
 
 local function MaxEnergy()
     local m = UnitPowerMax("player", ENERGY)
-    if not m or issecret(m) or m <= 0 then return 100 end
+    if issecret(m) or not m or m <= 0 then return 100 end
     return m
 end
 
@@ -288,7 +288,7 @@ end
 local function ReadShankGain()
     local id = smart.id.shank
     local text = id and C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(id)
-    if not text or issecret(text) or text == "" then return nil end
+    if issecret(text) or not text or text == "" then return nil end
     local n = text:match("[Gg]enerat%a*%s+(%d+)%s+[Ee]nergy") or text:match("(%d+)%s+[Ee]nergy")
     return n and tonumber(n)
 end
@@ -309,7 +309,7 @@ end
 local function ReadEureka()
     local id = smart.id.eureka
     local text = id and C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(id)
-    if not text or issecret(text) or text == "" then return end
+    if issecret(text) or not text or text == "" then return end
     local pct = tonumber(text:match("(%d+)%%"))
     if pct and pct > 0 and pct < 100 then smart.eurekaCut = pct / 100 end
     local secs = tonumber(text:match("(%d+)%s*sec"))
@@ -331,7 +331,7 @@ local function ResolveSpells()
             if localName then smart.byName[localName:lower()] = key end
             t.liveCost = EnergyCost(id)
             local base = GetSpellBaseCooldown and GetSpellBaseCooldown(id)
-            if t.cd and base and not issecret(base) and base > 0 then t.cd = base / 1000 end
+            if t.cd and not issecret(base) and base and base > 0 then t.cd = base / 1000 end
             -- a cooldown seen out of combat includes talents (Flash of Steel): it wins
             if t.cd and DB.cds[key] then t.cd = DB.cds[key] end
         end
@@ -358,7 +358,7 @@ end
 
 -- One of your own casts landed (this stays readable in combat).
 local function OnCast(spellID)
-    if not spellID or issecret(spellID) then return end
+    if issecret(spellID) or not spellID then return end
     local now = GetTime()
     -- the global cooldown: the game's own when it shows it (and then we also
     -- learn which of your spells don't trigger it); otherwise every cast
@@ -390,7 +390,7 @@ local function SyncSmart()
     if smart.id.shank and not smart.shankGain then smart.shankGain = ReadShankGain() end
     if GetPowerRegen then
         local _, active = GetPowerRegen()
-        if active and not issecret(active) and active > 0 then smart.regen = active end
+        if not issecret(active) and active and active > 0 then smart.regen = active end
     end
     for key, t in pairs(TRACK) do
         local id = smart.id[key]
@@ -670,6 +670,20 @@ local function ShowWord(bar, state)
     end
 end
 
+-- Paint the bar, or one word, from a curve when energy is hidden. Kept out
+-- here (and called through pcall with arguments) so no new function is made
+-- on every energy tick in combat.
+local function PaintFromCurve(bar, c)
+    local color = UnitPowerPercent("player", ENERGY, false, c)
+    bar:SetStatusBarColor(color:GetRGBA())
+end
+
+local function WordFromCurve(fs, c)
+    local col = UnitPowerPercent("player", ENERGY, false, c)
+    fs:SetAlpha(1)
+    fs:SetTextColor(col:GetRGBA())
+end
+
 local function ColorEnergy()
     local frame = PRD()
     local bar = frame and frame.PowerBar
@@ -686,10 +700,7 @@ local function ColorEnergy()
         local c = CurveFor(floor, lo, hi, spendAt, max)
         if c then
             painting = true
-            pcall(function()
-                local color = UnitPowerPercent("player", ENERGY, false, c)
-                bar:SetStatusBarColor(color:GetRGBA())
-            end)
+            pcall(PaintFromCurve, bar, c)
             painting = false
         end
         -- and each word's own curve says whether it shows
@@ -697,11 +708,7 @@ local function ColorEnergy()
         if w then
             for _, s in ipairs(BAR_WORDS) do
                 local fs = w[s]
-                local ok = pcall(function()
-                    local col = UnitPowerPercent("player", ENERGY, false, curveLabels[s])
-                    fs:SetAlpha(1)
-                    fs:SetTextColor(col:GetRGBA())
-                end)
+                local ok = pcall(WordFromCurve, fs, curveLabels[s])
                 if not ok then wordsFailed = true; HideWords(); break end
             end
         else
@@ -740,7 +747,7 @@ local function HookPRD()
     if bar and bar.SetStatusBarColor then
         local function Remember()
             local r, g, b = bar:GetStatusBarColor()
-            if r and not (issecret(r) or issecret(g) or issecret(b)) then ownColor = { r, g, b } end
+            if not (issecret(r) or issecret(g) or issecret(b)) and r then ownColor = { r, g, b } end
         end
         Remember()                                     -- before we ever paint it
         hooksecurefunc(bar, "SetStatusBarColor", function()
@@ -1077,7 +1084,7 @@ local function Learn(unit, filter)
         local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, filter)
         if not ok or not aura then break end
         local name, id = aura.name, aura.spellId
-        if name and id and not issecret(name) and not issecret(id) and names[name:lower()] then
+        if not issecret(name) and not issecret(id) and name and id and names[name:lower()] then
             local found = names[name:lower()]
             DB.learned[found.key] = DB.learned[found.key] or {}
             if not DB.learned[found.key][id] then

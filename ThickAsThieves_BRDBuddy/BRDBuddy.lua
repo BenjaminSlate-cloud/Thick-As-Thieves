@@ -611,14 +611,14 @@ local function TooltipName()
     if not GameTooltip:IsShown() then return nil end
     local fs = _G.GameTooltipTextLeft1
     local txt = fs and fs:GetText()
-    if txt and not issecret(txt) and txt ~= "" then return txt end
+    if not issecret(txt) and txt and txt ~= "" then return txt end
 end
 
 -- Name of the object you're about to interact with when using the interact key.
 local function SoftInteractName()
     if not UnitExists("softinteract") then return nil end
     local name = UnitName("softinteract")
-    if name and not issecret(name) and name ~= "" then return name end
+    if not issecret(name) and name and name ~= "" then return name end
 end
 
 local function ObjectName()
@@ -629,7 +629,7 @@ end
 local function LootObjectID()
     if not GetLootSourceInfo or GetNumLootItems() == 0 then return nil end
     local guid = GetLootSourceInfo(1)
-    if not guid or issecret(guid) then return nil end
+    if issecret(guid) or not guid then return nil end
     local kind, _, _, _, _, id = strsplit("-", guid)
     if kind == "GameObject" then return tonumber(id) end
 end
@@ -637,7 +637,7 @@ end
 -- Called on UNIT_SPELLCAST_SENT: remember what we were opening.
 local function OnOpenStart(targetName, spellID)
     local isOpening = not issecret(spellID) and spellID == OPENING
-    local name = targetName and not issecret(targetName) and targetName ~= "" and targetName or nil
+    local name = not issecret(targetName) and targetName and targetName ~= "" and targetName or nil
     if not isOpening and not IS_COFFER[name or ""] then return end
     pendingOpen = { t = GetTime(), keys = KeyCount(), name = name, tip = ObjectName() }
     Debug(("opening: castTarget=%s object=%s keys=%d"):format(
@@ -662,7 +662,7 @@ local function SnapshotCofferSlots()
         if GetLootSlotType(slot) == ITEM then
             local link = GetLootSlotLink(slot)
             local _, name, qty = GetLootSlotInfo(slot)
-            local id = link and not issecret(link) and tonumber(link:match("|Hitem:(%d+)"))
+            local id = not issecret(link) and link and tonumber(link:match("|Hitem:(%d+)"))
             if id and not issecret(qty) then
                 cofferSlots[slot] = { id, qty or 1, not issecret(name) and name or nil }
             end
@@ -997,7 +997,7 @@ end
 -- "Blackrock Depths has been reset." -> the next time you enter it is a new run.
 local RESET_PAT
 local function OnSystemMessage(msg)
-    if not msg or issecret(msg) then return end
+    if issecret(msg) or not msg then return end
     RESET_PAT = RESET_PAT or ToPattern(INSTANCE_RESET_SUCCESS or "%s has been reset.")
     local name = msg:match(RESET_PAT)
     if name then
