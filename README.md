@@ -12,7 +12,7 @@ individually in the game's AddOns list.
 | `ThickAsThieves_Poisons` | Apply, refresh and craft poisons from one action bar macro |
 | `ThickAsThieves_Consumables` | Reminders for poisons, sharpening stones and weightstones, weapon oils and food |
 | `ThickAsThieves_Lockpicking` | Right-click a locked box, or hover it and press your key, to pick the lock |
-| `ThickAsThieves_Combat` | Colors the game's own energy bar (Personal Resource Display) at energy levels you set, and adds icons beside the game's Cooldown Manager for procs (Crusader, your own) and anything it doesn't track |
+| `ThickAsThieves_Combat` | Colors the game's own energy bar (Personal Resource Display) to show when Shank is ready to press and when to spend before you waste energy, with the word on the bar, and adds buff and proc icons beside the game's Cooldown Manager for what it doesn't track (Crusader, trinkets, your own) |
 
 ## Install
 
@@ -33,7 +33,13 @@ never reads them in a fight: it gives the game's own aura containers the spell I
 watch, and the game draws the icons and times beside its Cooldown Manager. Out of combat
 it learns spell IDs by name, so an icon that never shows starts working once that buff has
 been up out of combat once. The energy bar's color comes from a color curve the game
-evaluates, so it changes in combat too.
+evaluates, so it changes in combat too. The word on the bar (Shank, Spend) works the
+same way: each word has its own curve that makes it visible only in its own energy range.
+Smart colors are a Shank indicator: Shank (green) when Shank is ready and pressing it won't
+overcap you, Spend (orange) when you're about to waste energy at the cap, and the game's own
+yellow (Build) otherwise. Adrenaline Rush doubles the regen it plans with and Eureka! lowers
+costs while they're up, and with Boot Knife the Shank color waits for 3 combo points or fewer
+(when the game shows them), following the Rogue Handbook's (wowrogue.gg) WoWSims-based rotations.
 
 ## Look
 

@@ -23,7 +23,7 @@ read_globals = {
     "date", "time", "strsplit", "strtrim", "wipe", "tinsert", "CopyTable",
     "hooksecurefunc", "issecretvalue", "BreakUpLargeNumbers",
     -- namespaces
-    "C_AddOns", "C_Container", "C_CurveUtil", "C_Secrets", "UnitLevel", "UnitClassification", "C_Intl", "geterrorhandler", "GetNumSkillLines", "GetSkillLineInfo", "AuctionHouseFrame", "AuctionFrame", "C_Texture", "C_Item", "C_NamePlate", "C_Spell", "C_Timer", "Enum", "Item", "Settings",
+    "C_AddOns", "MenuUtil", "C_Container", "C_CurveUtil", "C_Secrets", "UnitLevel", "UnitClassification", "C_Intl", "geterrorhandler", "GetNumSkillLines", "GetSkillLineInfo", "AuctionHouseFrame", "AuctionFrame", "C_Texture", "C_Item", "C_NamePlate", "C_Spell", "C_Timer", "Enum", "Item", "Settings",
     -- functions
     "CreateFrame", "WorldFrame", "MerchantFrame", "GetTradeSkillNumMade", "GetTradeSkillReagentItemLink", "BuyMerchantItem", "C_MerchantFrame", "C_UnitAuras", "GetMerchantItemID", "GetMerchantItemInfo", "GetMerchantItemMaxStack", "GetMerchantNumItems", "IsSpellKnown", "ClearOverrideBindings", "SetOverrideBindingClick", "GetBindingText", "IsAltKeyDown", "IsControlKeyDown", "IsShiftKeyDown", "CreateFont", "CreateColor", "GetAddOnMetadata", "GetContainerItemID", "UseContainerItem", "GetSpellInfo",
     "GetLootSlotInfo", "GetLootSlotLink", "GetLootSlotType", "GetLootSourceInfo", "GetNumLootItems",

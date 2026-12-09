@@ -2,7 +2,7 @@
 ## Title: |cfffff569Thick as Thieves|r: Combat
 ## Notes: Colors the game's energy bar at energy levels you choose, and shows icons beside the Cooldown Manager for procs like Crusader and buffs it doesn't track.
 ## Author: BenjaminSlate
-## Version: 1.3.2
+## Version: 1.4.0
 ## IconTexture: Interface\Icons\Ability_Rogue_SliceDice
 ## Category: Thick as Thieves
 ## Dependencies: ThickAsThieves

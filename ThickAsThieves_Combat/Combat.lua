@@ -2,7 +2,7 @@
 -- Works with the game's own combat displays instead of adding a window:
 --  * Energy colors: the game's Personal Resource Display energy bar changes
 --    color at energy levels you choose.
---  * Extra icons beside the game's Cooldown Manager for what it doesn't
+--  * Buff and proc icons beside the game's Cooldown Manager for what it doesn't
 --    track itself: weapon procs (Crusader), buffs you add, and
 --    any of Slice and Dice, Venom, Rupture or Garrote you tick. Buffs and procs
 --    sit to the right of its Tracked Buffs, your bleeds on the target to the
@@ -45,10 +45,13 @@ local PROCS = {
     { key = "crusader",   title = "Crusader",   aura = "Holy Strength", ids = { 20007 } },
 }
 local MAX_CUSTOM = 4                              -- buffs you add yourself
+-- One click each from the Combat tab: buffs the Cooldown Manager doesn't
+-- track that rogues often want to see.
+local COMMON_BUFFS = { "Juju Flurry", "Kiss of the Spider", "Earthstrike", "Jom Gabbar", "Blood Fury", "Berserking" }
 local MAX_BANDS  = 4                              -- energy colors
 local STEP, MAX_AT = 5, 150                       -- energy color levels: step and highest
 
-local DB_VERSION = 4
+local DB_VERSION = 6
 local MIGRATIONS = {
     -- 2: no window of its own any more; timers default to off (the Cooldown
     -- Manager tracks those it offers)
@@ -67,6 +70,26 @@ local MIGRATIONS = {
         if db.procs then db.procs.felstriker = nil end
         if db.learned then db.learned.felstriker = nil end
     end,
+    -- 5: clearer smart colors. Only colors still on the old defaults change;
+    -- any you picked yourself stay.
+    [5] = function(db)
+        local old = {
+            shankColor = { 0.3, 0.9, 0.35 }, poolColor = { 0.85, 0.12, 0.12 },
+            spendColor = { 1, 1, 0.55 },     normalColor = { 0.9, 0.72, 0.15 },
+        }
+        for key, was in pairs(old) do
+            local c = db[key]
+            if type(c) == "table" and c[1] == was[1] and c[2] == was[2] and c[3] == was[3] then
+                db[key] = nil                     -- the new default fills it in
+            end
+        end
+    end,
+    -- 6: smart colors are Shank and Spend only: pooling is gone
+    [6] = function(db)
+        for _, k in ipairs({ "poolColor", "watch", "bleedLead", "markLead", "ruptureCP", "sndCP", "lengths", "pool", "fineTune" }) do
+            db[k] = nil
+        end
+    end,
 }
 local DEFAULTS = {
     colorEnergy = true,      -- color the game's energy bar
@@ -75,26 +98,24 @@ local DEFAULTS = {
         { at = 35, color = { 1, 0.67, 0 } },
         { at = 60, color = { 1, 0.96, 0.41 } },
     },
-    smart = true,            -- Shank and pooling colors on the energy bar
-    shankColor = { 0.3, 0.9, 0.35 },
-    poolColor = { 0.85, 0.12, 0.12 },
-    spendColor = { 1, 1, 0.55 },             -- near the cap: spend now
-    normalColor = { 0.9, 0.72, 0.15 },       -- safe to press your builder
-    bleedLead = 4,           -- seconds before a bleed runs out that you start pooling for it
-    markLead = 5,
-    leeway = 3,              -- energy past an edge before the color changes back            -- seconds before Death Mark is ready that you start pooling for it
-    watch = { shank = true, rupture = true, garrote = true, snd = true, deathmark = true },
-    ruptureCP = 4,           -- combo points you usually Rupture with (used when the game hides them)
-    sndCP = 2,               -- and Slice and Dice
-    lengths = {},            -- "rupture:4" = 18: lengths seen out of combat
+    smart = true,            -- Shank and Spend colors on the energy bar
+    -- Build is the game's own energy yellow, so the bar only looks different
+    -- when there's something to do. Spend is the loud one (hot orange),
+    -- Shank says "press it" (green).
+    shankColor = { 0.2, 0.85, 0.3 },         -- Shank now
+    spendColor = { 1, 0.42, 0.1 },           -- near the cap: spend now
+    normalColor = { 1, 1, 0 },               -- Build: nothing else applies, spend freely
+    leeway = 3,              -- energy past an edge before the color changes back
     offGCD = {},             -- [spellID] = true: your spells seen not to trigger the global cooldown
     cds = {},                -- cooldowns seen out of combat (talents included), e.g. shank = 8
-    extras = true,           -- extra icons beside the Cooldown Manager
+    extras = true,           -- buff and proc icons beside the Cooldown Manager
     offsets = { player = { x = 0, y = 0 }, target = { x = 0, y = 0 } },   -- moved from beside it
     timers = { snd = false, venom = false, rupture = false, garrote = false },
     procs = { crusader = true },
     custom = {},             -- { { text = "Juju Flurry" or "12345", on = true } }
     learned = {},            -- [key] = { [spellID] = true }, found by name out of combat
+    stateText = true,        -- the word for the color on the bar: Shank, Spend
+    introDone = false,       -- the Combat tab's opening note was closed
 }
 
 ---------------------------------------------------------------------------
@@ -212,48 +233,47 @@ local function BandColor(power)
 end
 
 ---------------------------------------------------------------------------
--- Smart colors: Shank and pooling
--- Shank costs 5 energy and gives 15 back, so it never hurts pooling; the
--- only risk is pressing it within 15 of the cap. So:
---   * Shank color: Shank is ready, and pressing it won't overcap.
---   * Pool color: something is due soon (Rupture or Garrote running out on
---     your target, Slice and Dice running out, Death Mark coming off
---     cooldown) and pressing your builder would leave you short of what
---     those cost. Don't spend.
---   * Otherwise your normal colors: safe to press your builder.
--- Your builder is Hemorrhage if you've learned it, otherwise Sinister Strike
--- (cheaper with Improved Sinister Strike).
--- Cooldowns and buff and debuff timers are hidden from addons in combat, but
--- your own casts aren't: the timers here run from your casts, and are synced
--- with the real ones whenever you're out of combat. Lengths you've had out of
--- combat are remembered, so the estimates below correct themselves.
+-- Smart colors: Shank and Spend
+-- Shank costs 5 energy and gives 15 back; the only risk is pressing it too
+-- close to the cap. So:
+--   * Shank color: Shank is ready (by your next press, or within the global
+--     cooldown after it), and pressing it won't overcap. With Boot Knife
+--     (Shank gives 2 combo points), only at 3 combo points or fewer, when
+--     the game shows them.
+--   * Spend color: near the cap. If you don't press something at your next
+--     press, you'd be wasting energy by the end of the global cooldown after.
+--   * Otherwise Build: spend freely.
+-- Shank's cooldown is hidden from addons in combat, but your own casts
+-- aren't: its timer runs from your casts and is synced with the real one
+-- whenever you're out of combat. Adrenaline Rush (double regen) and
+-- Eureka! (cheaper abilities) are counted while they're up.
 ---------------------------------------------------------------------------
 local SHANK_GAIN = 15
-local BLOOD_SPLATTER = 1329256                    -- Rupture +4 sec, Garrote +6 sec
-local IMPROVED_SS = { [13732] = 3, [13863] = 5 }  -- Improved Sinister Strike: energy saved per rank
-local IMPROVED_SND = { [14165] = 0.15, [14166] = 0.30, [14167] = 0.45 }   -- Slice and Dice length per rank
 local TRACK = {
-    shank     = { names = { "Shank" },                   cost = 5,  cd = 10 },
-    rupture   = { names = { "Rupture" },                 cost = 25, target = true },
-    garrote   = { names = { "Garrote" },                 cost = 45, target = true },
-    snd       = { names = { "Slice and Dice" },          cost = 25, buff = true },
-    deathmark = { names = { "Death Mark", "Deathmark" }, cost = 25, cd = 120 },
-    hemo      = { names = { "Hemorrhage" },              cost = 35, builder = true },
-    ss        = { names = { "Sinister Strike" },         cost = 45, builder = true },
+    shank      = { names = { "Shank" },                   cost = 5,  cd = 10 },
+    -- not Shank, but they change the energy math while they're up
+    adrenaline = { names = { "Adrenaline Rush" },         cost = 0 },
+    eureka     = { names = { "Eureka!", "Eureka" },       cost = 0 },
 }
-local TIMED = { "rupture", "garrote", "snd" }     -- tracked by how long they last
+local AR_TIME, AR_REGEN = 15, 2                   -- Adrenaline Rush: length, regen multiplier
 local smart = {
     id = {},          -- key -> your spell ID (nil when you don't know the spell)
     readyAt = {},     -- cooldowns: key -> GetTime() when it's ready
-    endsAt = {},      -- Rupture, Garrote, Slice and Dice: key -> GetTime() when it runs out (0: not up)
-    castAt = {},      -- key -> when you last cast it, and with how many combo points
-    castCP = {},
     byName = {},      -- lower-case spell name -> key, for your casts
-    combo = nil,      -- last combo points seen before a finisher (nil: hidden from us)
     gcdEnd = 0,       -- when your global cooldown ends (from your casts)
     gcdLen = 1.0,     -- a rogue's global cooldown; read from the game when it can be
     regen = 10,       -- energy per second; read from the game out of combat
+    arUntil = 0,      -- Adrenaline Rush runs until (from your cast)
+    eurekaUntil = 0,  -- Eureka! runs until
+    eurekaCut = nil,  -- Eureka!'s cost cut (0.5 = half), from its text; nil: unknown
+    eurekaTime = 8,
+    bootKnife = false,-- Boot Knife: Shank gives 2 combo points, so it waits for 3 or fewer
 }
+
+-- Your energy regen right now: doubled while Adrenaline Rush is up.
+local function Regen(now)
+    return smart.regen * (((now or GetTime()) < smart.arUntil) and AR_REGEN or 1)
+end
 local GCD_SPELL = 61304                           -- the game's stand-in spell for the global cooldown
 
 -- The global cooldown as the game reports it: start, duration (nil when hidden).
@@ -261,8 +281,6 @@ local function GameGCD()
     local cd = C_Spell and C_Spell.GetSpellCooldown and C_Spell.GetSpellCooldown(GCD_SPELL)
     if cd and not issecret(cd.startTime) and not issecret(cd.duration) then return cd.startTime, cd.duration end
 end
-
-local function Knows(id) return IsPlayerSpell and IsPlayerSpell(id) end
 
 -- How much energy Shank gives back. Read from its tooltip text, which the
 -- game fills in with your rank and talents (Flash of Steel adds to it), so
@@ -287,8 +305,18 @@ local function EnergyCost(id)
     end
 end
 
--- Find which of these spells you know, their energy costs and cooldowns.
--- The game's cost already includes talents; the fallbacks add them by hand.
+-- Eureka!'s text: how much it cuts costs, and for how long.
+local function ReadEureka()
+    local id = smart.id.eureka
+    local text = id and C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(id)
+    if not text or issecret(text) or text == "" then return end
+    local pct = tonumber(text:match("(%d+)%%"))
+    if pct and pct > 0 and pct < 100 then smart.eurekaCut = pct / 100 end
+    local secs = tonumber(text:match("(%d+)%s*sec"))
+    if secs and secs > 0 then smart.eurekaTime = secs end
+end
+
+-- Find which of these spells you know, Shank's cost and cooldown.
 local function ResolveSpells()
     wipe(smart.byName)
     for key, t in pairs(TRACK) do
@@ -309,6 +337,8 @@ local function ResolveSpells()
         end
     end
     smart.shankGain = ReadShankGain()             -- rank and talents may have changed
+    smart.bootKnife = KnownSpellID("Boot Knife") ~= nil
+    ReadEureka()
 end
 
 -- Talents changed: cooldowns seen before may no longer be right.
@@ -316,49 +346,14 @@ local function ForgetCooldowns()
     wipe(DB.cds)
 end
 
+-- What it costs right now: less while Eureka! is up.
 local function Cost(key)
     local t = TRACK[key]
-    if t.liveCost then return t.liveCost end
-    if key == "ss" then
-        local saved = 0
-        for id, n in pairs(IMPROVED_SS) do
-            if Knows(id) then saved = math.max(saved, n) end
-        end
-        return t.cost - saved
+    local cost = t.liveCost or t.cost
+    if smart.eurekaCut and GetTime() < smart.eurekaUntil then
+        cost = math.floor(cost * (1 - smart.eurekaCut) + 0.5)
     end
-    return t.cost
-end
-
--- Your builder: Hemorrhage once you've learned it, otherwise Sinister Strike.
-local function Builder()
-    if smart.id.hemo then return "hemo" end
-    if smart.id.ss then return "ss" end
-end
-
--- Combo points used for a finisher: the real number when the game shows it,
--- otherwise the number you usually use (set on the Combat tab).
-local function FinisherCP(key)
-    if smart.combo then return smart.combo end
-    return key == "snd" and DB.sndCP or DB.ruptureCP
-end
-
--- How long Rupture, Garrote or Slice and Dice lasts. A length seen out of
--- combat wins; otherwise the formula, with Blood Splatter and Improved
--- Slice and Dice.
-local function Length(key, cp)
-    local seen = DB.lengths[key .. ":" .. (key == "garrote" and 0 or cp)]
-    if seen then return seen end
-    if key == "garrote" then
-        return 18 + (Knows(BLOOD_SPLATTER) and 6 or 0)
-    elseif key == "rupture" then
-        return 6 + 2 * cp + (Knows(BLOOD_SPLATTER) and 4 or 0)
-    else
-        local bonus = 0
-        for id, pct in pairs(IMPROVED_SND) do
-            if Knows(id) then bonus = math.max(bonus, pct) end
-        end
-        return (6 + 3 * cp) * (1 + bonus)
-    end
+    return cost
 end
 
 -- One of your own casts landed (this stays readable in combat).
@@ -382,17 +377,13 @@ local function OnCast(spellID)
     local name = SpellName(spellID)
     local key = name and smart.byName[name:lower()]
     if not key then return end
+    if key == "adrenaline" then smart.arUntil = now + AR_TIME end
+    if key == "eureka" then smart.eurekaUntil = now + smart.eurekaTime end
     local t = TRACK[key]
     if t.cd then smart.readyAt[key] = now + t.cd end
-    if t.target or t.buff then
-        local cp = math.max(1, math.min(5, FinisherCP(key)))
-        smart.castAt[key], smart.castCP[key] = now, cp
-        smart.endsAt[key] = now + Length(key, cp)
-    end
 end
 
--- Out of combat the real cooldowns, buffs and debuffs can be read: use them,
--- and remember how long the ones you cast actually last.
+-- Out of combat the real regen and Shank's real cooldown can be read: use them.
 local function SyncSmart()
     if InCombatLockdown() then return end
     local now = GetTime()
@@ -414,26 +405,7 @@ local function SyncSmart()
                 end
             end
         end
-        if t.target or t.buff then
-            smart.endsAt[key] = 0
-            local unit, filter = t.buff and "player" or "target", t.buff and "HELPFUL|PLAYER" or "HARMFUL|PLAYER"
-            if id and CanReadAuras() and C_UnitAuras.GetAuraDataBySpellName then
-                local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, unit, SpellName(id), filter)
-                if ok and aura and not issecret(aura.expirationTime) and aura.expirationTime > 0 then
-                    smart.endsAt[key] = aura.expirationTime
-                    -- the one you cast: remember its real length for those combo points
-                    local d, at = aura.duration, smart.castAt[key]
-                    if d and not issecret(d) and d > 0 and at and math.abs((aura.expirationTime - d) - at) < 1 then
-                        DB.lengths[key .. ":" .. (key == "garrote" and 0 or smart.castCP[key])] = math.floor(d * 10 + 0.5) / 10
-                    end
-                end
-            end
-        end
     end
-end
-
-local function HasEnemyTarget()
-    return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
 end
 
 -- When you can next press a button: now, or when your global cooldown ends.
@@ -441,36 +413,14 @@ local function NextPress(now)
     return math.max(now, smart.gcdEnd or 0)
 end
 
--- What the bar should know right now: the energy to keep (what's due, plus
--- your builder, since pressing it would dip into what's due) and the energy
--- range where Shank is the right press. Returns floor, lo, hi (lo/hi nil when
--- Shank isn't coming up).
-
+-- What the bar should know right now: the energy range where Shank is the
+-- right press, and the energy from which you'd waste some (Spend).
+-- Returns floor (always 0: nothing is pooled for), lo, hi (nil when Shank
+-- isn't coming up), spendAt, and whether those edges move with time.
 local function SmartState()
     if not DB.smart then return 0 end
-    local now, due = GetTime(), 0
+    local now = GetTime()
     local press = NextPress(now)
-    if UnitAffectingCombat("player") then
-        for _, key in ipairs(TIMED) do
-            local needsTarget = TRACK[key].target
-            if smart.id[key] and DB.watch[key] and (not needsTarget or HasEnemyTarget())
-                and (smart.endsAt[key] or 0) - now <= DB.bleedLead then
-                due = due + Cost(key)
-            end
-        end
-        -- Death Mark is due inside your lead time, and always when it comes up
-        -- by the end of the global cooldown after your next press
-        local markLead = math.max(DB.markLead, (press - now) + smart.gcdLen)
-        if smart.id.deathmark and DB.watch.deathmark and HasEnemyTarget()
-            and (smart.readyAt.deathmark or 0) - now <= markLead then
-            due = due + Cost("deathmark")
-        end
-    end
-    local floor = 0
-    if due > 0 then
-        local builder = Builder()
-        floor = due + (builder and Cost(builder) or 0)
-    end
     -- Shank: ready by your next press, or within the global cooldown after it.
     -- Overcapping is checked at the point you can spend again after Shank:
     --   energy when you press it   = now + regen until you can press it
@@ -480,13 +430,21 @@ local function SmartState()
     -- That must stay at or under your cap. The low end: enough for its cost
     -- by the time you can press it.
     local lo, hi, shankMoving
-    if smart.id.shank and DB.watch.shank then
+    -- with Boot Knife, Shank gives 2 combo points: at 4 or 5 they'd be wasted
+    -- (only when the game shows your combo points)
+    local tooManyCP = false
+    if smart.bootKnife then
+        local cpNow = UnitPower("player", Enum.PowerType and Enum.PowerType.ComboPoints or 4)
+        tooManyCP = not issecret(cpNow) and cpNow ~= nil and cpNow > 3
+    end
+    local regen = Regen(now)
+    if smart.id.shank and not tooManyCP then
         local ready = smart.readyAt.shank or 0
         if ready <= press + smart.gcdLen then
             local wait = math.max(ready, press) - now
-            local before = smart.regen * wait                      -- gained before you press it
+            local before = regen * wait                            -- gained before you press it
             local shankGCD = DB.offGCD[smart.id.shank] and 0 or smart.gcdLen
-            local after = smart.regen * shankGCD                   -- gained during its global cooldown
+            local after = regen * shankGCD                         -- gained during its global cooldown
             local net = ShankGain() - Cost("shank")                -- what Shank itself adds
             lo = math.max(0, Cost("shank") - before)
             hi = MaxEnergy() - net - before - after
@@ -496,8 +454,8 @@ local function SmartState()
     end
     -- Spend: near the cap. If you don't spend at your next press, by the end
     -- of the global cooldown after it you'd be over the cap and wasting energy.
-    local spendAt = MaxEnergy() - smart.regen * ((press - now) + smart.gcdLen)
-    return floor, lo, hi, spendAt, shankMoving, press > now
+    local spendAt = MaxEnergy() - regen * ((press - now) + smart.gcdLen)
+    return 0, lo, hi, spendAt, shankMoving, press > now
 end
 
 ---------------------------------------------------------------------------
@@ -524,7 +482,7 @@ local shown, shownAt             -- the color state on the bar and when it start
 -- in steps and crossing back and forth over it.
 local function Steady(key, value, now, moving, at)
     at = at or now
-    local slope = moving and smart.regen or 0
+    local slope = moving and Regen(now) or 0
     local line = value and (value - slope * now)
     local old = held[key]
     if held[key .. "Moving"] ~= (moving and true or false) then
@@ -565,12 +523,13 @@ local function StateAt(e, floor, lo, hi, spendAt, cur, m)
     m = m or 0
     local function keep(state) return cur == state and m or 0 end
     if lo and e >= lo - keep("shank") and e <= hi + keep("shank") then return "shank" end
-    if floor > 0 and e < floor + keep("pool") then return "pool" end
     if e >= spendAt - keep("spend") then return "spend" end
     return "normal"
 end
 
-local STATE_COLOR = { shank = "shankColor", pool = "poolColor", spend = "spendColor", normal = "normalColor" }
+local STATE_COLOR = { shank = "shankColor", spend = "spendColor", normal = "normalColor" }
+local BAR_WORDS = { "shank", "spend" }   -- the states named on the bar (Build isn't: the bar just looks as usual)
+local WORD_TEXT = { shank = "Shank", spend = "Spend" }
 
 -- The color for energy we can read: with leeway and a minimum time on each color.
 local function ReadableColor(e, floor, lo, hi, spendAt)
@@ -583,25 +542,29 @@ local function ReadableColor(e, floor, lo, hi, spendAt)
 end
 
 -- The color for one energy value, given the state above.
--- With smart colors: Shank, then Pool, then Spend, then Normal.
+-- With smart colors: Shank, then Spend, then Build ("normal").
 -- Without: your own energy levels.
+local function StateFor(e, floor, lo, hi, spendAt)
+    if lo and e >= lo and e <= hi then return "shank" end
+    if e >= spendAt then return "spend" end
+    return "normal"
+end
+
 local function ColorAt(e, floor, lo, hi, spendAt)
     if not spendAt then return BandColor(e) end
-    if lo and e >= lo and e <= hi then return DB.shankColor end
-    if floor > 0 and e < floor then return DB.poolColor end
-    if e >= spendAt then return DB.spendColor end
-    return DB.normalColor
+    return DB[STATE_COLOR[StateFor(e, floor, lo, hi, spendAt)]]
 end
 
 -- When energy is hidden from us, the game picks the color from a step curve
 -- over 0..1 of your energy. It's sampled from ColorAt, rebuilt only when the
 -- state changes.
 local curve, curveKey
+local curveLabels                                 -- state -> curve: the state's word shows (alpha 1) only in its range
 
 local curveCache, curveCount = {}, 0             -- curves by state key
 
 local function BuildCurve()                       -- settings changed: re-sort and rebuild on next paint
-    curveKey, bandsSorted = nil, false
+    curveKey, curveLabels, bandsSorted = nil, nil, false
     curveCache, curveCount = {}, 0
 end
 
@@ -610,13 +573,13 @@ local function CurveFor(floor, lo, hi, spendAt, max)
     -- the Shank range moves as you wait, so it's rounded to whole energy
     local rlo, rhi = lo and math.floor(lo) or -1, hi and math.floor(hi) or -1
     local rspend = spendAt and math.max(-1, math.floor(spendAt)) or -1
-    -- one number for the whole state (each part is under 1000)
-    local key = (((math.floor(floor) * 1000 + max) * 1000 + rlo + 1) * 1000 + rhi + 1) * 1000 + rspend + 1
+    -- one key for the whole state
+    local key = ("%d:%d:%d:%d:%d"):format(math.floor(floor), max, rlo, rhi, rspend)
     if curve and key == curveKey then return curve end
     -- the edges glide with your energy, so the same few states come round
     -- again every global cooldown: keep the curves already made
     local cached = curveCache[key]
-    if cached then curve, curveKey = cached, key; return cached end
+    if cached then curve, curveLabels, curveKey = cached.color, cached.labels, key; return curve end
     local c = C_CurveUtil.CreateColorCurve()
     c:SetType(Enum.LuaCurveType.Step)
     local last
@@ -627,10 +590,29 @@ local function CurveFor(floor, lo, hi, spendAt, max)
             last = col
         end
     end
-    curve, curveKey = c, key
+    -- the words on the bar: one curve per word, white where it applies,
+    -- clear everywhere else (smart colors only)
+    local labels
+    if spendAt then
+        labels = {}
+        for _, state in ipairs(BAR_WORDS) do
+            local lc = C_CurveUtil.CreateColorCurve()
+            lc:SetType(Enum.LuaCurveType.Step)
+            local was
+            for e = 0, max do
+                local on = StateFor(e, floor, lo, hi, spendAt) == state
+                if on ~= was then
+                    lc:AddPoint(e / max, CreateColor(1, 1, 1, on and 1 or 0))
+                    was = on
+                end
+            end
+            labels[state] = lc
+        end
+    end
+    curve, curveLabels, curveKey = c, labels, key
     curveCount = curveCount + 1
     if curveCount > 200 then curveCache, curveCount = {}, 0 end    -- settings or talents changed a lot: start over
-    curveCache[key] = c
+    curveCache[key] = { color = c, labels = labels }
     return c
 end
 
@@ -650,16 +632,55 @@ local function Paint(bar, r, g, b)
     painting = false
 end
 
+-- The word on the bar (Pool, Shank, Spend): one font string per word,
+-- centered on the bar. Only one is ever visible.
+local words, wordsFailed
+local function Words(bar)
+    if words then return words end
+    if not CreateFont then return nil end
+    local font = CreateFont("ThickAsThievesFontBarWord")
+    font:SetFont("Fonts\\FRIZQT__.TTF", 9, "OUTLINE")
+    font:SetTextColor(1, 1, 1)
+    local holder = CreateFrame("Frame", nil, bar)
+    holder:SetAllPoints(bar)
+    holder:SetFrameLevel(bar:GetFrameLevel() + 3)
+    words = { holder = holder }
+    for _, state in ipairs(BAR_WORDS) do
+        local fs = holder:CreateFontString(nil, "OVERLAY", "ThickAsThievesFontBarWord")
+        fs:SetPoint("CENTER", holder, "CENTER", 0, 0)
+        fs:SetText(WORD_TEXT[state])
+        fs:SetAlpha(0)
+        words[state] = fs
+    end
+    return words
+end
+
+local function HideWords()
+    if not words then return end
+    for _, state in ipairs(BAR_WORDS) do words[state]:SetAlpha(0) end
+end
+
+-- Show the word for a state we know (energy readable).
+local function ShowWord(bar, state)
+    local w = DB.stateText and Words(bar)
+    if not w then return HideWords() end
+    for _, s in ipairs(BAR_WORDS) do
+        w[s]:SetTextColor(1, 1, 1, 1)
+        w[s]:SetAlpha(s == state and 1 or 0)
+    end
+end
+
 local function ColorEnergy()
     local frame = PRD()
     local bar = frame and frame.PowerBar
-    if not DB or not DB.colorEnergy or not bar or not UsesEnergy() then return end
+    if not DB or not DB.colorEnergy or not bar or not UsesEnergy() then HideWords() return end
     local max = MaxEnergy()
     local power = UnitPower("player", ENERGY)
     local floor, lo, hi, spendAt = SteadyState(issecret(power))
     if not issecret(power) then
         local c = ReadableColor(power, floor, lo, hi, spendAt)
         Paint(bar, c[1], c[2], c[3])
+        if spendAt then ShowWord(bar, shown) else HideWords() end
     elseif UnitPowerPercent then
         -- energy is hidden from us: the game picks the color from the curve
         local c = CurveFor(floor, lo, hi, spendAt, max)
@@ -670,6 +691,21 @@ local function ColorEnergy()
                 bar:SetStatusBarColor(color:GetRGBA())
             end)
             painting = false
+        end
+        -- and each word's own curve says whether it shows
+        local w = curveLabels and DB.stateText and not wordsFailed and Words(bar)
+        if w then
+            for _, s in ipairs(BAR_WORDS) do
+                local fs = w[s]
+                local ok = pcall(function()
+                    local col = UnitPowerPercent("player", ENERGY, false, curveLabels[s])
+                    fs:SetAlpha(1)
+                    fs:SetTextColor(col:GetRGBA())
+                end)
+                if not ok then wordsFailed = true; HideWords(); break end
+            end
+        else
+            HideWords()
         end
     end
 end
@@ -683,6 +719,7 @@ end
 local ownColor
 
 local function RestoreEnergyColor()
+    HideWords()
     local frame = PRD()
     local bar = frame and frame.PowerBar
     if bar and ownColor then
@@ -718,7 +755,7 @@ local function HookPRD()
 end
 
 ---------------------------------------------------------------------------
--- Extra icons beside the Cooldown Manager's Tracked Buffs
+-- Buff and proc icons beside the Cooldown Manager's Tracked Buffs
 ---------------------------------------------------------------------------
 local SIZE, SPACING = 40, 5                       -- the Cooldown Manager's buff icon size and spacing
 local CDM_MASK, CDM_OVERLAY = "UI-HUD-CoolDownManager-Mask", "UI-HUD-CoolDownManager-IconOverlay"
@@ -1173,10 +1210,14 @@ end
 local function SwatchCell(parent, col, y, label, get, set, tip)
     local sw = Swatch(parent, get, set, tip)
     sw:SetPoint("TOPLEFT", COL2[col] + 2, y)
-    UI.Label(parent, label, COL2[col] + 30, y - 1)
+    sw.label = UI.Label(parent, label, COL2[col] + 30, y - 1)
     smartSwatches[#smartSwatches + 1] = sw
     return sw
 end
+
+local intro, introNote, body                     -- the opening note, and everything under it
+local resetColors
+local wordCheck
 
 local function BuildTab(page)
     local W = PAGE_W
@@ -1184,6 +1225,23 @@ local function BuildTab(page)
         UI.Label(page, "The combat options are for rogues.", 16, -14, UI.FONT_SMALL):SetTextColor(0.61, 0.56, 0.45)
         return
     end
+    page.tatCards = page.tatCards or {}           -- the sections below sit on `body`, but belong to the page
+
+    -- A note on what this tab is for, until you close it.
+    intro = CreateFrame("Frame", nil, page)
+    intro:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -8)
+    intro:SetSize(W, 30)
+    introNote = UI.Label(intro, "Your energy bar turns orange when you should spend before you waste energy, and green when to press Shank; "
+        .. "hover a color below to see what it means. It colors the game's Personal Resource Display, "
+        .. "so turn that on in Edit Mode.", 16, 0, UI.FONT_HINT)
+    introNote:SetWidth(W - 60)
+    introNote:SetWordWrap(true)
+    local close = UI.RemoveButton(intro, function() DB.introDone = true; TAT.UpdateWindow() end, "Close")
+    close:SetPoint("TOPRIGHT", intro, "TOPRIGHT", -16, 2)
+    body = CreateFrame("Frame", nil, page)
+    body:SetPoint("TOPLEFT", page, "TOPLEFT", 0, 0)
+    body:SetSize(W, 1)
+    local page = body                             -- luacheck: ignore (shadows on purpose)
 
     -- Energy bar ---------------------------------------------------------
     local y = UI.Header(page, "Energy Bar", -10, W)
@@ -1195,20 +1253,19 @@ local function BuildTab(page)
         tooltip = function(tt)
             tt:AddLine("Smart Colors")
             tt:AddLine("Shank: Shank is ready and pressing it won't overcap.", 1, 1, 1, true)
-            tt:AddLine("Pool: something you watch is due, and pressing your builder would leave you short of it.", 1, 1, 1, true)
             tt:AddLine("Spend: you're near the cap and would waste energy if you don't press something now.", 1, 1, 1, true)
-            tt:AddLine("Normal: safe to press your builder.", 1, 1, 1, true)
+            tt:AddLine("Build: nothing else applies, so spend freely.", 1, 1, 1, true)
             tt:AddLine("Off: your own energy levels instead.", 0.6, 0.6, 0.6, true)
             tt:AddLine(" ")
-            local b = Builder()
-            if b then
-                tt:AddLine(("Builder: %s, %d energy"):format(SpellName(smart.id[b]) or TRACK[b].names[1], Cost(b)), 0.6, 0.6, 0.6)
-            end
             if smart.id.shank then
                 tt:AddLine(("Shank: %d energy back, %g sec cooldown"):format(ShankGain(), TRACK.shank.cd), 0.6, 0.6, 0.6)
             end
         end,
         get = function() return DB.smart end, set = function(v) DB.smart = v; Changed() end }, 16, y)
+    wordCheck = Check(page, { label = "Label the Bar",
+        tooltip = "Writes Shank or Spend on the energy bar while it shows that color.",
+        get = function() return DB.stateText end,
+        set = function(v) DB.stateText = v; if not v then HideWords() end; Changed() end }, COL2[2], y)
     addColor = UI.Button(page, "Add Color", 110, function()
         local bands = SortedBands()
         local top = bands[#bands].at
@@ -1221,50 +1278,30 @@ local function BuildTab(page)
     groupY = y
     combatPage = page
 
-    -- With smart colors: the four colors and what to pool for.
+    -- With smart colors: the three colors and the leeway.
     smartGroup = CreateFrame("Frame", nil, page)
     smartGroup:SetPoint("TOPLEFT", page, "TOPLEFT", 0, y)
     smartGroup:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, y)
     smartGroup:SetHeight(1)
     local g, gy = smartGroup, 0
+    SwatchCell(g, 1, gy, "Build", function() return DB.normalColor end,
+        function(c) DB.normalColor = c; Changed() end, "Nothing else applies: spend freely.")
+    SwatchCell(g, 2, gy, "Spend", function() return DB.spendColor end,
+        function(c) DB.spendColor = c; Changed() end, "Near the cap: press something now.")
+    gy = gy - R
     SwatchCell(g, 1, gy, "Shank", function() return DB.shankColor end,
         function(c) DB.shankColor = c; Changed() end, "Shank is ready and pressing it won't overcap.")
-    SwatchCell(g, 2, gy, "Pool", function() return DB.poolColor end,
-        function(c) DB.poolColor = c; Changed() end, "Save energy: something you watch is due.")
-    gy = gy - R
-    SwatchCell(g, 1, gy, "Spend", function() return DB.spendColor end,
-        function(c) DB.spendColor = c; Changed() end, "Near the cap: press something now.")
-    SwatchCell(g, 2, gy, "Normal", function() return DB.normalColor end,
-        function(c) DB.normalColor = c; Changed() end, "Safe to press your builder.")
-    gy = gy - R
-    local WATCH = { { "shank", "Shank" }, { "rupture", "Rupture" }, { "garrote", "Garrote" },
-        { "snd", "Slice and Dice" }, { "deathmark", "Death Mark" } }
-    for i, w in ipairs(WATCH) do
-        local col, line = (i - 1) % 3 + 1, math.floor((i - 1) / 3)
-        Check(g, { label = w[2],
-            tooltip = w[1] == "shank" and "Show the Shank color when Shank is ready."
-                or ("Pool energy for %s before it's due."):format(w[2]),
-            get = function() return DB.watch[w[1]] end,
-            set = function(v) DB.watch[w[1]] = v; Changed() end }, COL3[col], gy - line * R)
-    end
-    gy = gy - 2 * R
-    StepperCell(g, 1, gy, "Rupture At",
-        function() return DB.ruptureCP end, function(v) DB.ruptureCP = v; Changed() end,
-        1, 1, 5, function(v) return v .. " CP" end)
-    StepperCell(g, 2, gy, "Slice and Dice At",
-        function() return DB.sndCP end, function(v) DB.sndCP = v; Changed() end,
-        1, 1, 5, function(v) return v .. " CP" end)
-    gy = gy - R
-    StepperCell(g, 1, gy, "Pool Before End",
-        function() return DB.bleedLead end, function(v) DB.bleedLead = v; Changed() end,
-        1, 1, 10, function(v) return v .. "s" end)
-    StepperCell(g, 2, gy, "Death Mark In",
-        function() return DB.markLead end, function(v) DB.markLead = v; Changed() end,
-        1, 0, 15, function(v) return v .. "s" end)
-    gy = gy - R
-    StepperCell(g, 1, gy, "Leeway (Energy)",
+    StepperCell(g, 2, gy, "Leeway (Energy)",
         function() return DB.leeway end, function(v) DB.leeway = v; Changed() end,
         1, 0, 10)
+    gy = gy - R
+    resetColors = UI.Button(g, "Reset Colors", 120, function()
+        for _, key in ipairs({ "normalColor", "spendColor", "shankColor" }) do
+            DB[key] = CopyTable(DEFAULTS[key])
+        end
+        Changed()
+    end, "Puts the smart colors back to their defaults.")
+    resetColors:SetPoint("TOPRIGHT", g, "TOPLEFT", W - 12, gy + 3)
     gy = gy - R
     smartHeight = -gy
 
@@ -1311,13 +1348,13 @@ local function BuildTab(page)
     local page = lower                            -- luacheck: ignore (shadows on purpose)
     y = 0
 
-    -- Extra icons --------------------------------------------------------
-    y = UI.Header(page, "Extra Icons", y, W)
-    Check(page, { label = "Show Extra Icons",
+    -- Buff and proc icons -------------------------------------------------
+    y = UI.Header(page, "Buff and Proc Icons", y, W)
+    Check(page, { label = "Show Buff and Proc Icons",
         tooltip = "Icons beside the game's Cooldown Manager for buffs it doesn't track: procs and buffs to the right of its Tracked Buffs, your bleeds on the target to the left.",
         get = function() return DB.extras end, set = function(v) DB.extras = v; Changed() end }, 16, y)
     testButton = UI.Button(page, "Test", 110, function() SetTesting(not testing) end,
-        "Shows sample icons where the extra icons sit. Drag them to move them; right-click to reset.")
+        "Shows sample icons where the buff and proc icons sit. Drag them to move them; right-click to reset.")
     testButton:SetPoint("TOPRIGHT", page, "TOPLEFT", W - 12, y + 3)
     y = y - R
     local items = {}
@@ -1344,7 +1381,8 @@ local function BuildTab(page)
             set = function(v) DB[it.tbl][e.key] = v; Changed() end }, COL3[col], y - line * R)
     end
     y = y - 2 * R
-    addBox = TextBox(page, W - 12 - 110 - 12 - 22)
+    local common = MenuUtil and MenuUtil.CreateContextMenu
+    addBox = TextBox(page, W - 12 - 110 - 12 - 22 - (common and 92 or 0))
     addBox:SetPoint("TOPLEFT", 22, y)
     addBox.hint:SetText("Another buff: name or spell ID")
     addBox:SetScript("OnEnterPressed", function(self)
@@ -1354,6 +1392,23 @@ local function BuildTab(page)
         AddCustom(addBox:GetText()); addBox:SetText(""); addBox:ClearFocus()
     end, "Shows an icon beside the Cooldown Manager while this buff is up, like a trinket, a potion or an enchant's proc.")
     add:SetPoint("TOPRIGHT", page, "TOPLEFT", W - 12, y)
+    if common then
+        -- a few buffs rogues often want, one click each
+        local pick = UI.Button(page, "Common", 80, function(self)
+            MenuUtil.CreateContextMenu(self, function(_, root)
+                root:CreateTitle("Common Buffs")
+                for _, name in ipairs(COMMON_BUFFS) do
+                    local have = false
+                    for _, cu in ipairs(DB.custom) do
+                        if cu.text:lower() == name:lower() then have = true end
+                    end
+                    local b = root:CreateButton(name, function() AddCustom(name) end)
+                    if have or #DB.custom >= MAX_CUSTOM then b:SetEnabled(false) end
+                end
+            end)
+        end, "Pick from buffs rogues often track: trinkets, Juju Flurry, racials.")
+        pick:SetPoint("TOPRIGHT", add, "TOPLEFT", -12, 0)
+    end
     y = y - R - 4
     for i = 1, MAX_CUSTOM do
         local col, line = (i - 1) % 2 + 1, math.floor((i - 1) / 2)
@@ -1403,7 +1458,14 @@ local function UpdateTab()
     end
     for _, sw in ipairs(smartSwatches) do sw:Refresh() end
     for _, st in ipairs(smartSteppers) do st:Refresh() end
+    -- the opening note, until it's closed: everything else sits under it
+    local noteOn = not DB.introDone
+    intro:SetShown(noteOn)
+    local noteH = noteOn and math.ceil(introNote:GetStringHeight() or 26) + 6 or 0
+    intro:SetHeight(math.max(1, noteH))
+    body:SetPoint("TOPLEFT", combatPage:GetParent(), "TOPLEFT", 0, -noteH)
     -- smart colors, or your own levels: show one, and put the rest after it
+    wordCheck:SetShown(DB.smart)
     smartGroup:SetShown(DB.smart)
     bandsGroup:SetShown(not DB.smart)
     addColor:SetShown(not DB.smart)
@@ -1492,26 +1554,14 @@ ev:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
         ColorEnergy()
     elseif event == "UNIT_POWER_FREQUENT" then
         if arg1 == "player" and (arg2 == "ENERGY" or arg2 == nil) then lastPowerAt = GetTime(); ColorEnergy() end
-        if arg1 == "player" and arg2 == "COMBO_POINTS" then
-            -- remember the last combo points before a finisher spends them
-            local cp = UnitPower("player", Enum.PowerType and Enum.PowerType.ComboPoints or 4)
-            if cp and not issecret(cp) then
-                if cp > 0 then smart.combo = cp end
-            else
-                smart.combo = nil                 -- hidden: use the usual numbers instead
-            end
-        end
+        -- with Boot Knife, Shank waits for 3 combo points or fewer
+        if arg1 == "player" and arg2 == "COMBO_POINTS" and smart.bootKnife then ColorEnergy() end
     elseif event == "UNIT_MAXPOWER" or event == "UNIT_DISPLAYPOWER" then
         if arg1 == "player" then BuildCurve(); ColorEnergy() end
     elseif event == "PLAYER_TARGET_CHANGED" then
         if boxes.target then pcall(boxes.target.UpdateAllAuras, boxes.target) end
         LearnAll()
-        -- a new target: in combat its bleeds can't be read, so count them as missing
-        if UnitAffectingCombat("player") then
-            smart.endsAt.rupture, smart.endsAt.garrote = 0, 0
-        else
-            SyncSmart()
-        end
+        if not UnitAffectingCombat("player") then SyncSmart() end
         ColorEnergy()
     elseif event == "PLAYER_REGEN_DISABLED" then
         if testing then SetTesting(false) end
@@ -1559,11 +1609,11 @@ local function RunCommand(args)
     end
 end
 
--- The suite's Status tab: a button to preview the extra icons.
+-- The suite's Status tab: a button to preview the buff and proc icons.
 local function StatusActions()
     if not DB or not isRogue or not DB.extras then return nil end
     return { { text = testing and "Stop Test" or "Test Icons", onClick = function() SetTesting(not testing) end,
-               tooltip = "Shows sample icons where the extra icons sit, so you can drag them into place." } }
+               tooltip = "Shows sample icons where the buff and proc icons sit, so you can drag them into place." } }
 end
 
 TAT.RegisterModule("combat", {
@@ -1573,18 +1623,19 @@ TAT.RegisterModule("combat", {
     icon = "Interface\\Icons\\Ability_Rogue_SliceDice",
     description = "Energy bar colors and extra buff icons.",
     tabs = {
-        { key = "combat", title = MODULE, build = function(page) BuildTab(page) end, update = UpdateTab },
+        { key = "combat", title = MODULE, build = function(page) BuildTab(page) end, update = UpdateTab,
+          dynamic = true },                       -- fine-tuning and the note change its height
     },
     settings = {
         { label = "Color the Energy Bar", tooltip = "Colors the Personal Resource Display's energy bar by how much energy you have. Set the colors on the Combat tab (/tat combat).",
           get = function() return DB.colorEnergy end, set = function(v) DB.colorEnergy = v; Changed() end },
-        { label = "Show Extra Icons", tooltip = "Procs, and buffs the Cooldown Manager doesn't track. Pick them on the Combat tab.",
+        { label = "Show Buff and Proc Icons", tooltip = "Procs, and buffs the Cooldown Manager doesn't track. Pick them on the Combat tab.",
           get = function() return DB.extras end, set = function(v) DB.extras = v; Changed() end },
     },
     commands = {
         { word = "combat", usage = "/tat combat", help = "Open the Combat tab",
           run = function(args) RunCommand(args) end },
-        { word = "combat test", usage = "/tat combat test", help = "Show sample extra icons to see and move where they sit",
+        { word = "combat test", usage = "/tat combat test", help = "Show sample buff and proc icons to see and move where they sit",
           run = function() RunCommand("test") end },
         { word = "combat add", usage = "/tat combat add <buff>", help = "Show an icon for a buff beside the Cooldown Manager (name or spell ID)",
           run = function(args) RunCommand("add " .. args) end },
