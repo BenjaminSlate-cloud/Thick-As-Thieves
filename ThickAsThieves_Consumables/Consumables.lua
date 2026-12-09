@@ -1,6 +1,7 @@
 -- Thick as Thieves: Consumables module
 -- Reminds you, out of combat, when a consumable you use is missing or about to
--- run out: poisons, sharpening stones and weightstones, weapon oils, and food.
+-- run out: poisons, weapon enhancements (a sharpening stone, weightstone or
+-- oil: a weapon holds one at a time), and food.
 -- Each kind has its own settings. A small reminder panel lists what's needed.
 
 local ADDON  = ...
@@ -22,10 +23,10 @@ local SLOT_SHORT = { mh = "MH", oh = "OH" }
 local KINDS = {
     { key = "poison", title = "Poisons",                     noun = "poison", short = "Poison",
       icon = "Interface\\Icons\\Ability_Poisons",            words = { "poison" } },
-    { key = "stone",  title = "Sharpening Stones and Weightstones", noun = "stone", short = "Stone",
-      icon = "Interface\\Icons\\INV_Stone_SharpeningStone_01", words = { "sharpen", "weighted", "weightstone" } },
-    { key = "oil",    title = "Weapon Oils",                 noun = "oil", short = "Oil",
-      icon = "Interface\\Icons\\INV_Potion_100",             words = { " oil" } },
+    -- stones and oils don't stack on one weapon, so they're one kind
+    { key = "enhance", title = "Weapon Enhancements",        noun = "stone or oil", short = "Enhancement",
+      icon = "Interface\\Icons\\INV_Stone_SharpeningStone_01",
+      words = { "sharpen", "weighted", "weightstone", " oil" } },
     { key = "food",   title = "Food",                        noun = "food buff", short = "Food",
       icon = "Interface\\Icons\\Spell_Misc_Food" },
 }
@@ -38,11 +39,28 @@ local DEFAULTS = {
     panelPos = { "TOP", "TOP", 0, -200 },
     panelScale = 1,
     poison = { mh = true,  oh = true,  warn = 5 },   -- warn = minutes left
-    stone  = { mh = false, oh = false, warn = 5 },
-    oil    = { mh = false, oh = false, warn = 5 },
+    enhance = { mh = false, oh = false, warn = 5 },
     food   = { on = true, warn = 5 },
 }
 local WARN_STEP, WARN_MAX = 1, 30
+
+local DB_VERSION = 2
+local MIGRATIONS = {
+    -- 2: stones and oils become one kind, Weapon Enhancements: a hand is
+    -- watched if either was, and it warns at the earlier of the two
+    [2] = function(db)
+        local stone, oil = db.stone, db.oil
+        if stone or oil then
+            stone, oil = stone or {}, oil or {}
+            db.enhance = {
+                mh = (stone.mh or oil.mh) and true or false,
+                oh = (stone.oh or oil.oh) and true or false,
+                warn = math.max(stone.warn or 5, oil.warn or 5),
+            }
+        end
+        db.stone, db.oil = nil, nil
+    end,
+}
 
 ---------------------------------------------------------------------------
 -- Reading what you have
@@ -332,7 +350,7 @@ ev:SetScript("OnEvent", function(self, event, arg1)
         if arg1 ~= ADDON then return end
         self:UnregisterEvent("ADDON_LOADED")
         ThickAsThieves_ConsumablesDB = ThickAsThieves_ConsumablesDB or {}
-        DB = TAT.SetupDB(ThickAsThieves_ConsumablesDB, 1, nil, DEFAULTS)
+        DB = TAT.SetupDB(ThickAsThieves_ConsumablesDB, DB_VERSION, MIGRATIONS, DEFAULTS)
         CreatePanel()
         for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED",
             "PLAYER_REGEN_DISABLED", "PLAYER_EQUIPMENT_CHANGED" }) do
@@ -366,7 +384,7 @@ local function RunCommand(msg)
     end
 end
 
--- The suite's Status tab: food, and the stone or oil on each weapon.
+-- The suite's Status tab: food, and the weapon enhancement on each weapon.
 local function ShortLeft(sec)
     if sec == math.huge then return "On" end
     if sec >= 3600 then return ("%dh %02dm"):format(sec / 3600, (sec % 3600) / 60) end
@@ -387,19 +405,13 @@ local function StatusCard()
                 .. (food.left < DB.food.warn * 60 and "|r" or "")) or (MISSING_C .. "None|r") }
     end
     for _, slot in ipairs(SLOTS) do
-        local found, kind, weapon = nil, nil, false
-        for _, key in ipairs({ "stone", "oil" }) do
-            local e = state[key][slot]
-            if e ~= nil then weapon = true end
-            if e and not found then found, kind = e, key end
-        end
-        local watched = DB.stone[slot] or DB.oil[slot]
+        local found = state.enhance[slot]                -- nil: no weapon; false: none on it
         if found then
-            local low = found.left < DB[kind].warn * 60
-            rows[#rows + 1] = { icon = BY_KEY[kind].icon, label = SLOT_LABEL[slot], detail = found.name,
+            local low = found.left < DB.enhance.warn * 60
+            rows[#rows + 1] = { icon = BY_KEY.enhance.icon, label = SLOT_LABEL[slot], detail = found.name,
                 value = (low and LOW_C or "") .. ShortLeft(found.left) .. (low and "|r" or "") }
-        elseif weapon and watched then
-            rows[#rows + 1] = { icon = BY_KEY[DB.stone[slot] and "stone" or "oil"].icon, dim = true,
+        elseif found == false and DB.enhance[slot] then
+            rows[#rows + 1] = { icon = BY_KEY.enhance.icon, dim = true,
                 label = SLOT_LABEL[slot], value = MISSING_C .. "None|r" }
         end
     end
@@ -412,7 +424,7 @@ TAT.RegisterModule("consumables", {
     title = MODULE,
     order = 25,
     icon = "Interface\\Icons\\Spell_Misc_Food",
-    description = "Reminders for poisons, sharpening stones and weightstones, weapon oils and food.",
+    description = "Reminders for poisons, weapon enhancements (stones and oils) and food.",
     tabs = {
         { key = "consumables", title = MODULE, build = BuildTab, update = UpdateTab },
     },

@@ -10,7 +10,7 @@ individually in the game's AddOns list.
 | `ThickAsThieves` | The core: one stats window, one settings page, one minimap button, and the shared look |
 | `ThickAsThieves_BRDBuddy` | BRD Buddy: pickpocket marks, gold per hour banner, Blackrock Depths coffer and run stats |
 | `ThickAsThieves_Poisons` | Apply, refresh and craft poisons from one action bar macro |
-| `ThickAsThieves_Consumables` | Reminders for poisons, sharpening stones and weightstones, weapon oils and food |
+| `ThickAsThieves_Consumables` | Reminders for poisons, weapon enhancements (stones and oils) and food |
 | `ThickAsThieves_Lockpicking` | Right-click a locked box, or hover it and press your key, to pick the lock |
 | `ThickAsThieves_Combat` | Colors the game's own energy bar (Personal Resource Display) to show when Shank is ready to press and when to spend before you waste energy, with the word on the bar, and adds buff and proc icons beside the game's Cooldown Manager for what it doesn't track (Crusader, trinkets, your own) |
 
@@ -111,8 +111,9 @@ parchment labels and warm white values in Friz Quadrata, and small leather butto
 Reminds you, out of combat, when something you use is missing or about to run out. Each kind
 has its own settings on the **Consumables** tab of the stats window (`/tat consumables`):
 
-- **Poisons**, **sharpening stones and weightstones**, and **weapon oils:** choose the main
-  hand, off hand or both, and how many minutes before it runs out to warn you.
+- **Poisons** and **weapon enhancements** (a sharpening stone, weightstone or oil; a weapon
+  holds one at a time): choose the main hand, off hand or both, and how many minutes before it
+  runs out to warn you.
 - **Food:** remind you when you don't have the Well Fed buff, or it's running out.
 
 Reminders show in a small panel, one line per consumable, such as "Poison   MH missing · OH 4 min"

@@ -188,7 +188,7 @@ TAT.KNOWN = {
     { addon = "ThickAsThieves_Poisons", title = "Poisons",
       description = "Apply, refresh and craft poisons from one action bar macro." },
     { addon = "ThickAsThieves_Consumables", title = "Consumables",
-      description = "Reminders for poisons, sharpening stones and weightstones, weapon oils and food." },
+      description = "Reminders for poisons, weapon enhancements (stones and oils) and food." },
     { addon = "ThickAsThieves_Lockpicking", title = "Lockpicking",
       description = "Right-click a locked box, or hover it and press your key, to pick the lock." },
     { addon = "ThickAsThieves_Combat", title = "Combat",
