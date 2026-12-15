@@ -632,7 +632,7 @@ local function Paint(bar, r, g, b)
     painting = false
 end
 
--- The word on the bar (Pool, Shank, Spend): one font string per word,
+-- The word on the bar (Shank, Spend): one font string per word,
 -- centered on the bar. Only one is ever visible.
 local words, wordsFailed
 local function Words(bar)
