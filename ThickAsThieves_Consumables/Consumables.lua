@@ -97,21 +97,26 @@ local function WeaponEnchants(slot)
     return found, true, list ~= nil
 end
 
--- The Well Fed buff: seconds left, or nil when you don't have it.
+-- The Well Fed buff: seconds left, or nil when you don't have it. The second
+-- return is true when some buff was hidden by the game, so a missing Well Fed
+-- can't be told apart from a hidden one.
 local FOOD_ICON = 136000                          -- Spell_Misc_Food
 local function FoodLeft()
     if not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return nil end
+    local hidden = false
     for i = 1, 40 do
         local aura = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
         if not aura then break end
         local name, icon = aura.name, aura.icon
-        if not issecret(name) and not issecret(icon) and (name == "Well Fed" or icon == FOOD_ICON) then
+        if issecret(name) or issecret(icon) then
+            hidden = true
+        elseif name == "Well Fed" or icon == FOOD_ICON then
             local exp = aura.expirationTime
             if issecret(exp) or not exp or exp == 0 then return math.huge end
             return exp - GetTime()
         end
     end
-    return nil
+    return nil, hidden
 end
 
 local function InInstance()
@@ -145,12 +150,13 @@ local function Check()
         if k.key == "poison" and not isRogue then
             -- other classes can't use poisons: never remind
         elseif k.key == "food" then
-            local left = FoodLeft()
+            local left, hidden = FoodLeft()
             state.food.on = left and { name = "Well Fed", left = left } or false
-            if cfg.on and not left then
+            -- buffs hidden by the game: don't call the food missing when it may not be
+            if cfg.on and not left and not hidden then
                 reminders[#reminders + 1] = { kind = k, missing = true,
                     status = MISSING_C .. "Missing|r", chat = "No food buff" }
-            elseif cfg.on and left < cfg.warn * 60 then
+            elseif cfg.on and left and left < cfg.warn * 60 then
                 reminders[#reminders + 1] = { kind = k,
                     status = LOW_C .. Minutes(left) .. "|r", chat = ("Food buff: %s left"):format(Minutes(left)) }
             end

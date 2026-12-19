@@ -1661,9 +1661,12 @@ f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4)
 
     elseif event == "LOOT_READY" then
         if CheckCofferLoot() or CheckSackLoot() then return end
-        -- backup detection: a loot window while stealthed on a living hostile target is a pickpocket
+        -- backup detection: a loot window while stealthed on a living hostile target is a pickpocket.
+        -- Where the game hides whether the target is hostile, count it as hostile
+        -- (as nameplates do): a truth test on the hidden value would error.
+        local hostile = UnitExists("target") and UnitCanAttack("player", "target")
         if IsStealthed() and UnitExists("target") and not UnitIsDead("target")
-           and UnitCanAttack("player", "target") then
+           and (issecret(hostile) or hostile) then
             MarkTarget("loot")
             -- where the target's ID is hidden, the loot names the mob: keep its mark
             if not ValidGUID(UnitGUID("target")) and GetLootSourceInfo then
