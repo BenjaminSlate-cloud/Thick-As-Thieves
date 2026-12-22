@@ -116,6 +116,10 @@ local function SlotState(key)
     local hasMH, mhExp, _, _, hasOH, ohExp = GetWeaponEnchantInfo()
     local hasAny, exact = hasMH, mhExp
     if key == "oh" then hasAny, exact = hasOH, ohExp end
+    -- where the game hides its enchant info, it can't be tested or used in
+    -- arithmetic (that errors): drop it and go by the tooltip alone
+    if issecret(hasAny) then hasAny = nil end
+    if issecret(exact) then exact = nil end
     local enchants = TAT.WeaponEnchants(SLOT_ID[key])
     -- tooltip unreadable, or the game reports an enchant the tooltip doesn't
     -- show yet: trust the game rather than re-applying over a poison
