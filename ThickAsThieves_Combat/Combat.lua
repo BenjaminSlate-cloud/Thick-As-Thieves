@@ -519,11 +519,13 @@ local function SteadyState(hidden)
 end
 
 -- Which smart color energy e gets, keeping the current one within the leeway.
+-- (no inner function: this runs on every energy change in combat, and a new
+-- function each time would only make garbage)
 local function StateAt(e, floor, lo, hi, spendAt, cur, m)
     m = m or 0
-    local function keep(state) return cur == state and m or 0 end
-    if lo and e >= lo - keep("shank") and e <= hi + keep("shank") then return "shank" end
-    if e >= spendAt - keep("spend") then return "spend" end
+    local shankKeep = (cur == "shank") and m or 0
+    if lo and e >= lo - shankKeep and e <= hi + shankKeep then return "shank" end
+    if e >= spendAt - ((cur == "spend") and m or 0) then return "spend" end
     return "normal"
 end
 
@@ -916,7 +918,7 @@ end
 local function IconScale()
     local v = Viewer()
     local s = v and v.iconScale
-    return (type(s) == "number" and not issecret(s) and s > 0) and s or 1
+    return (not issecret(s) and type(s) == "number" and s > 0) and s or 1
 end
 
 local previews = {}                               -- unit -> sample icons shown while testing
