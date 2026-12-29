@@ -291,7 +291,11 @@ local function NextAction()
     local id = DB[key]
     -- any temporary enchant (a poison, or a stone or oil) makes the game ask to replace it
     local hasMH, _, _, _, hasOH = GetWeaponEnchantInfo()
-    local replace = (key == "mh" and hasMH or key == "oh" and hasOH) and true or false
+    local has = hasMH
+    if key == "oh" then has = hasOH end
+    -- where the game hides its enchant info, it can't be truth-tested (that
+    -- errors): show the hint anyway, since it only says what to do if asked
+    local replace = issecret(has) or (has and true or false)
     if ItemCount(id) > 0 then return { kind = "apply", key = key, id = id, replace = replace } end
     if PoisonsOpen() then return { kind = "craft", key = key, id = id } end
     return { kind = "open", key = key, id = id }
